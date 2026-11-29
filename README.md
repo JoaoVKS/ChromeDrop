@@ -7,6 +7,10 @@ Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. 
 - Movimentos bruscos fazem a superfície tremer como gelatina.
 - O cromo reflete a imagem da câmera, espelhada como num espelho de verdade.
 - Sem câmera, o mouse ou o toque mexem a bolha. Antes de qualquer entrada, ela se move sozinha.
+- O mouse (ou o dedo, enquanto toca) atrai a bolha como uma gravidade suave: ela acelera, passa
+  um pouco do ponto e se acomoda embaixo dele, esticando-se na direção em que desliza.
+- No celular, o acelerômetro faz a tela virar uma mesa inclinável: a gota escorre ladeira abaixo
+  e quica de leve nas bordas.
 
 ## Rodar agora
 
@@ -38,6 +42,13 @@ Ajustes rápidos:
 - **Sensibilidade**: `GAIN` e `NOISE` em `web/camera.js`.
 - **Tamanho da bolha**: `BASE_RADIUS` em `src/sim.rs`.
 - **Molas (mais mole/mais firme)**: os pares `k, c` nas chamadas `step(...)` em `Sim::step`.
+- **Atração do mouse**: `POINTER_G` (força) e `POINTER_SOFT` em `src/sim.rs`.
+- **Inclinação**: `TILT_G` (força), `TILT_DEAD` (zona morta) e `TILT_TAU` (suavização) em
+  `src/sim.rs`; `DRAG` controla o quanto ela desliza.
+
+O acelerômetro só funciona em contexto seguro (HTTPS ou `localhost`). Para testar no celular pela
+rede local, sirva por HTTPS (por exemplo, com um túnel). No iOS, toque na tela uma vez para liberar
+o sensor.
 - **Cor do cromo e do estúdio**: `f0` e `studio()` em `src/bolha.wgsl`.
 
 ## Recompilar

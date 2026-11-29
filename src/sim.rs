@@ -48,6 +48,15 @@ struct Lobe {
 }
 
 pub struct Sim {
+    /// Where the drop sits on the stage, and how fast it slides: pulled by the pointer as if by
+    /// gravity, and downhill when the device is tilted.
+    body: [f32; 2],
+    vel: [f32; 2],
+    /// Smoothed tilt (g along the screen plane) and how much of the pointer's pull is felt, so
+    /// neither snaps in.
+    tilt: [f32; 2],
+    pull: f32,
+    /// Offset of the drawn centre from `body`: the lean toward movement.
     center: Spring2,
     size: Spring1,
     lobes: [Lobe; LOBES],
@@ -76,9 +85,28 @@ pub struct Pose {
 
 pub const BASE_RADIUS: f32 = 0.26;
 
+/// The pointer's pull: strength and softening (stage units). Softened inverse-square, so far away
+/// it is a gentle tug and up close it never blows up; the drop overshoots and swings back in.
+const POINTER_G: f32 = 0.5;
+const POINTER_SOFT: f32 = 0.2;
+/// Acceleration (stage units/s²) with the device held upright (1 g along the screen).
+const TILT_G: f32 = 1.6;
+/// Tilt below this (in g) is treated as flat, so a phone resting on a table stays still.
+const TILT_DEAD: f32 = 0.05;
+/// Seconds the tilt takes to settle, smoothing out hand tremor and sensor jitter.
+const TILT_TAU: f32 = 0.4;
+/// Viscous drag (1/s): how quickly the drop stops sliding.
+const DRAG: f32 = 1.8;
+/// Spring back to the middle when nothing is pulling it (no pointer, no tilt sensor).
+const HOME_K: f32 = 1.2;
+
 impl Default for Sim {
     fn default() -> Self {
         Sim {
+            body: [0.0; 2],
+            vel: [0.0; 2],
+            tilt: [0.0; 2],
+            pull: 0.0,
             center: Spring2::default(),
             size: Spring1 { x: BASE_RADIUS, v: 0.0 },
             lobes: [Lobe::default(); LOBES],
@@ -234,11 +262,28 @@ impl Sim {
             }
         }
 
+        // What pulls the drop around the stage: the pointer, and the device's tilt.
+        let (pointer, raw_tilt) = INPUT.with_borrow(|i| (i.pointer, i.tilt));
+        let pointer = pointer.map(|p| [(p[0] - 0.5) * aspect[0], (p[1] - 0.5) * aspect[1]]);
+        let fade = 1.0 - (-dt / 0.5).exp();
+        self.pull += (if pointer.is_some() { 1.0 } else { 0.0 } - self.pull) * fade;
+        let k = 1.0 - (-dt / TILT_TAU).exp();
+        let raw = raw_tilt.unwrap_or([0.0; 2]);
+        for a in 0..2 {
+            self.tilt[a] += (raw[a].clamp(-1.0, 1.0) - self.tilt[a]) * k;
+        }
+        // Dead zone, then a soft curve that keeps small tilts small: a nudge drifts, it doesn't dart.
+        let m = (self.tilt[0] * self.tilt[0] + self.tilt[1] * self.tilt[1]).sqrt();
+        let slope = if m > TILT_DEAD { ((m - TILT_DEAD) / (1.0 - TILT_DEAD)).min(1.0).powf(1.4) } else { 0.0 };
+        let downhill = if m > 1e-4 { [self.tilt[0] / m * slope, self.tilt[1] / m * slope] } else { [0.0; 2] };
+        // With nothing to pull it (no pointer, no sensor), it drifts back to the middle.
+        let home = if raw_tilt.is_none() { HOME_K * (1.0 - self.pull) } else { 0.0 };
+
         // The body leans toward the movement as a whole.
         let (mut cx, mut cy, mut w) = (0.0, 0.0, 0.0);
         for l in &self.lobes {
-            cx += l.target[0] * l.strength;
-            cy += l.target[1] * l.strength;
+            cx += (l.target[0] - self.body[0]) * l.strength;
+            cy += (l.target[1] - self.body[1]) * l.strength;
             w += l.strength;
         }
         let lean = if w > 0.01 { [cx / w * 0.22 * w.min(1.0), cy / w * 0.22 * w.min(1.0)] } else { [0.0, 0.0] };
@@ -257,7 +302,36 @@ impl Sim {
         let n = ((dt / (1.0 / 240.0)).ceil() as usize).max(1);
         let h = dt / n as f32;
         let t = self.t;
+        let mut impact: f32 = 0.0;
         for _ in 0..n {
+            let mut acc = [
+                TILT_G * downhill[0] - home * self.body[0],
+                TILT_G * downhill[1] - home * self.body[1],
+            ];
+            let mut drag = DRAG;
+            if let Some(p) = pointer {
+                let d = [p[0] - self.body[0], p[1] - self.body[1]];
+                let r2 = d[0] * d[0] + d[1] * d[1] + POINTER_SOFT * POINTER_SOFT;
+                let g = POINTER_G * self.pull / (r2 * r2.sqrt());
+                acc[0] += g * d[0];
+                acc[1] += g * d[1];
+                // Thicker right under the pointer, so it swings in and settles instead of orbiting.
+                drag += 3.0 * self.pull * (-(d[0] * d[0] + d[1] * d[1]) / 0.04).exp();
+            }
+            // The walls are the stage's edges; the rim may squash past them a little.
+            let r = self.size.x;
+            for a in 0..2 {
+                self.vel[a] += (acc[a] - drag * self.vel[a]) * h;
+                self.body[a] += self.vel[a] * h;
+                let lim = (aspect[a] * 0.5 - r * 0.85).max(0.0);
+                if self.body[a].abs() > lim {
+                    self.body[a] = self.body[a].clamp(-lim, lim);
+                    if self.vel[a] * self.body[a] > 0.0 {
+                        impact = impact.max(self.vel[a].abs());
+                        self.vel[a] *= -0.3;
+                    }
+                }
+            }
             self.center.step(lean, 40.0, 5.0, h);
             let breath = 0.006 * (t * 1.1).sin();
             self.size.step(BASE_RADIUS * (1.0 + 0.1 * self.energy) + breath, 90.0, 7.0, h);
@@ -266,7 +340,7 @@ impl Sim {
                 s.step(0.0, k, 2.4, h);
                 s.x = s.x.clamp(-0.12, 0.12);
             }
-            let c = self.center.x;
+            let c = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
             let r = self.size.x;
             for l in &mut self.lobes {
                 let d = [l.target[0] - c[0], l.target[1] - c[1]];
@@ -289,11 +363,35 @@ impl Sim {
         for (i, l) in self.lobes.iter().enumerate() {
             lobes[i] = [l.pos.x[0], l.pos.x[1], l.radius.x.max(0.0)];
         }
+        // Hitting a wall makes it jiggle.
+        if impact > 0.05 {
+            let hit = (impact * 0.5).min(0.6);
+            for m in 0..MODES {
+                let kick = (self.rand() - 0.5) * hit * (2.2 - m as f32 * 0.35);
+                self.modes[m].v += kick * 6.0;
+            }
+        }
+
         let mut modes = [0.0; MODES];
+        let mut phases = self.phases;
         for m in 0..MODES {
             // A permanent small ripple plus whatever the kicks left ringing.
             modes[m] = self.modes[m].x + 0.006 * (t * (0.8 + m as f32 * 0.37) + m as f32).sin();
         }
-        Pose { center: self.center.x, radius: self.size.x, lobes, modes, phases: self.phases, energy: self.energy }
+        // A sliding drop stretches along its path: add an ellipse aligned with the velocity to
+        // mode 2 (cos(2a + phase) peaks at a = α when phase = -2α).
+        let speed = (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1]).sqrt();
+        let stretch = (speed * 0.06).min(0.06);
+        if stretch > 1e-4 {
+            let alpha = self.vel[1].atan2(self.vel[0]);
+            let (re, im) = (
+                modes[0] * phases[0].cos() + stretch * (-2.0 * alpha).cos(),
+                modes[0] * phases[0].sin() + stretch * (-2.0 * alpha).sin(),
+            );
+            modes[0] = (re * re + im * im).sqrt();
+            phases[0] = im.atan2(re);
+        }
+        let center = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
+        Pose { center, radius: self.size.x, lobes, modes, phases, energy: self.energy }
     }
 }

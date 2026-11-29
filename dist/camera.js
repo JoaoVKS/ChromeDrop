@@ -1,7 +1,7 @@
 // Feeds the Rune app: a motion grid from frame differences (mirrored like a selfie, so x matches
 // the screen) and a small colour frame the chrome reflects. Without a camera, the mouse or a
 // finger stirs the same grid.
-import init, { bolha_motion, bolha_frame, bolha_source, bolha_cam_size } from './app.js';
+import init, { bolha_motion, bolha_frame, bolha_source, bolha_cam_size, bolha_pointer, bolha_tilt } from './app.js';
 
 const COLS = 16, ROWS = 12;          // motion grid the bubble reads
 const MW = 64, MH = 48;              // analysis resolution (4×4 px per cell)
@@ -102,6 +102,58 @@ addEventListener('pointermove', (e) => {
     }
     last = { x, y };
 }, { capture: true, passive: true });
+
+// The pointer attracts the drop (always, camera or not). A finger only pulls while it touches.
+function sendPointer(e, inside) {
+    bolha_pointer(e.clientX / innerWidth, e.clientY / innerHeight, inside);
+}
+addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || e.buttons) sendPointer(e, true);
+}, { passive: true });
+addEventListener('pointerdown', (e) => sendPointer(e, true), { passive: true });
+addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') sendPointer(e, false); }, { passive: true });
+addEventListener('pointercancel', (e) => sendPointer(e, false), { passive: true });
+document.documentElement.addEventListener('pointerleave', (e) => sendPointer(e, false));
+addEventListener('blur', () => bolha_pointer(0.5, 0.5, false));
+
+// Accelerometer: gravity along the screen plane, in g, as if the drop sat on the glass and the
+// phone were the tilting table. Smoothing and the dead zone live in the sim.
+let tiltSign = 0;                    // +1/-1 once we know the platform's sign convention
+let signVotes = 0;
+let beta = null;
+addEventListener('deviceorientation', (e) => { beta = e.beta; });
+function onMotion(e) {
+    const g = e.accelerationIncludingGravity;
+    if (!g || g.x == null || g.y == null) return;
+    // Per spec this is the reaction to gravity (upright phone → y ≈ +9.8). Some browsers report it
+    // inverted; check against the orientation angle when we have it and flip if they disagree.
+    if (beta != null && Math.abs(Math.sin(beta * Math.PI / 180)) > 0.3 && tiltSign === 0) {
+        signVotes += Math.sign(g.y * Math.sin(beta * Math.PI / 180));
+        if (Math.abs(signVotes) >= 10) tiltSign = Math.sign(signVotes);
+    }
+    const s = tiltSign || 1;
+    // Where things fall, in the device frame with y down the screen.
+    const fx = -g.x * s / 9.81, fy = g.y * s / 9.81;
+    // Turn the device frame into the screen frame when the page is rotated.
+    const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * Math.PI / 180;
+    const c = Math.cos(ang), n = Math.sin(ang);
+    bolha_tilt(fx * c + fy * n, -fx * n + fy * c);
+}
+function startMotion() {
+    if (typeof DeviceMotionEvent === 'undefined') return;
+    // Listen right away: where no permission is needed, events just start arriving.
+    addEventListener('devicemotion', onMotion);
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        // iOS (and some others) only deliver after asking, and only from a tap.
+        addEventListener('pointerup', () => {
+            DeviceMotionEvent.requestPermission().catch(() => {});
+            if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+                DeviceOrientationEvent.requestPermission().catch(() => {});
+            }
+        }, { once: true });
+    }
+}
+startMotion();
 
 function setMode(m) {
     mode = m;

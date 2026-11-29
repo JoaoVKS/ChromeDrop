@@ -19,6 +19,11 @@ pub struct Input {
     pub frame_gen: u64,
     /// 0 waiting, 1 camera live, 2 no camera (mouse / touch instead).
     pub source: u8,
+    /// Pointer over the page, 0..1 of the viewport (y down), or `None` when it left.
+    pub pointer: Option<[f32; 2]>,
+    /// Gravity's pull along the screen plane, in g (-1..1 each, y down), as the accelerometer
+    /// reads it; `None` until a device reports one.
+    pub tilt: Option<[f32; 2]>,
 }
 
 thread_local! {
@@ -53,4 +58,12 @@ pub fn set_frame(rgba: &[u8]) {
 
 pub fn set_source(source: u8) {
     INPUT.with_borrow_mut(|i| i.source = source);
+}
+
+pub fn set_pointer(pointer: Option<[f32; 2]>) {
+    INPUT.with_borrow_mut(|i| i.pointer = pointer);
+}
+
+pub fn set_tilt(tilt: [f32; 2]) {
+    INPUT.with_borrow_mut(|i| i.tilt = Some(tilt));
 }

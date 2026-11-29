@@ -118,6 +118,18 @@ mod web {
         super::input::set_source(source);
     }
 
+    /// Pointer position, 0..1 of the viewport (y down); `inside` false when it left the page.
+    #[wasm_bindgen]
+    pub fn bolha_pointer(x: f32, y: f32, inside: bool) {
+        super::input::set_pointer(if inside { Some([x, y]) } else { None });
+    }
+
+    /// Gravity along the screen plane, in g (y down), from the accelerometer.
+    #[wasm_bindgen]
+    pub fn bolha_tilt(x: f32, y: f32) {
+        super::input::set_tilt([x, y]);
+    }
+
     #[wasm_bindgen]
     pub fn bolha_cam_size() -> Vec<u32> {
         vec![super::input::CAM_W, super::input::CAM_H]

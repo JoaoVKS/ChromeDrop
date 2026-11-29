@@ -23,7 +23,9 @@ wgpu = { version = "~30.0.1", default-features = false, features = ["dx12"] }
 wgpu = { version = "~30.0.1", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { version = "~30.0.1", default-features = false, features = ["webgpu"] }
+# WebGL2 fallback for browsers without WebGPU (e.g. Edge on Android).
+rune = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0", features = ["webgl"] }
+wgpu = { version = "~30.0.1", default-features = false, features = ["webgpu", "webgl"] }
 wasm-bindgen = "=0.2.129"
 
 # Rune needs its patched copies of these crates (Cargo doesn't inherit patches from a dependency).
