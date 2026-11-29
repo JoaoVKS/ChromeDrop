@@ -37,16 +37,26 @@
 
   /* Settings panel. */
   #painel { position: fixed; z-index: 9; top: max(72px, calc(env(safe-area-inset-top) + 52px));
-            right: max(20px, env(safe-area-inset-right)); width: min(330px, calc(100vw - 40px));
-            max-height: calc(100% - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
-            border-radius: 18px; padding: 6px 16px 14px; box-sizing: border-box; touch-action: pan-y;
+            right: max(20px, env(safe-area-inset-right)); width: min(340px, calc(100vw - 40px));
+            max-height: calc(100% - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            display: flex; flex-direction: column; overflow: hidden;
+            border-radius: 18px; box-sizing: border-box;
             transform-origin: top right; transition: opacity .2s, transform .2s; }
-  #painel[hidden] { display: block; opacity: 0; transform: scale(.96) translateY(-6px); pointer-events: none; visibility: hidden; }
-  #painel::-webkit-scrollbar { width: 6px; }
-  #painel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+  #painel[hidden] { display: flex; opacity: 0; transform: scale(.96) translateY(-6px); pointer-events: none; visibility: hidden; }
+  /* Tabs stay put; only the open tab's content scrolls (if it must). */
+  .abas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px 10px 9px;
+          border-bottom: 1px solid rgba(255,255,255,.08); flex: none; }
+  .aba-btn { font: inherit; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,.6); background: transparent;
+             border: 1px solid transparent; border-radius: 9px; padding: 7px 4px; cursor: pointer; }
+  .aba-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
+  .aba-btn[aria-selected="true"] { color: #fff; background: rgba(111,149,242,.3); border-color: rgba(150,180,255,.45); }
+  .conteudo { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 16px 14px; }
+  .conteudo::-webkit-scrollbar { width: 6px; }
+  .conteudo::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+  .aba[hidden] { display: none; }
   #painel h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
                color: rgba(255,255,255,.45); margin: 16px 0 8px; }
-  #painel h2:first-of-type { margin-top: 10px; }
+  .aba h2:first-child { margin-top: 12px; }
   .linha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 5px 0; }
   .linha label { color: rgba(255,255,255,.82); }
   .linha output { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.45); font-size: 12px; min-width: 34px; text-align: right; }
@@ -113,125 +123,154 @@
 </button>
 
 <aside id="painel" class="ui vidro" hidden aria-label="Configurações">
-  <h2>Predefinições</h2>
-  <div class="botoes" id="predefinicoes"></div>
+  <nav class="abas" role="tablist" aria-label="Seções">
+    <button class="aba-btn" role="tab" data-aba="geral">Geral</button>
+    <button class="aba-btn" role="tab" data-aba="forma">Forma</button>
+    <button class="aba-btn" role="tab" data-aba="gotas">Gotas</button>
+    <button class="aba-btn" role="tab" data-aba="forcas">Forças</button>
+    <button class="aba-btn" role="tab" data-aba="som">Som</button>
+    <button class="aba-btn" role="tab" data-aba="visual">Visual</button>
+  </nav>
+  <div class="conteudo">
 
-  <h2>Bolha</h2>
-  <div data-slider="size" data-label="Tamanho" data-min="0.4" data-max="1.8" data-step="0.01" data-fmt="x"></div>
-  <div data-slider="viscosity" data-label="Viscosidade" data-min="0.2" data-max="3" data-step="0.01" data-fmt="x"></div>
-  <div data-slider="jelly" data-label="Gelatina (tremor)" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
-  <div data-slider="deform" data-label="Deformação pelas forças" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
-  <div data-slider="bounce" data-label="Quique nas bordas" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
-  <div data-check="wrap" data-label="Atravessar as bordas"></div>
+  <section class="aba" data-aba="geral" role="tabpanel">
+    <h2>Predefinições</h2>
+    <div class="botoes" id="predefinicoes"></div>
+    <h2>Bolha</h2>
+    <div data-slider="size" data-label="Tamanho" data-min="0.4" data-max="1.8" data-step="0.01" data-fmt="x"></div>
+    <div data-slider="viscosity" data-label="Viscosidade" data-min="0.2" data-max="3" data-step="0.01" data-fmt="x"></div>
+    <div data-slider="jelly" data-label="Gelatina (tremor)" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
+    <div data-slider="deform" data-label="Deformação pelas forças" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
+    <div data-slider="bounce" data-label="Quique nas bordas" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+    <div data-check="wrap" data-label="Atravessar as bordas"></div>
+    <h2></h2>
+    <div class="botoes"><button class="botao" id="btn-padrao">Restaurar padrão</button></div>
+  </section>
 
-  <h2>Formato</h2>
-  <div class="opcoes" id="tipo-forma" role="radiogroup" aria-label="Formato da bolha">
-    <button class="opcao" data-value="circle">Círculo</button>
-    <button class="opcao" data-value="builtin">Forma</button>
-    <button class="opcao" data-value="text">Texto</button>
-    <button class="opcao" data-value="image">Imagem</button>
-  </div>
-  <div id="forma-builtin" class="botoes" hidden></div>
-  <div id="forma-texto" hidden>
-    <input id="texto-forma" class="campo" type="text" maxlength="24" placeholder="Digite um texto" autocomplete="off">
-    <div class="linha-dupla">
-      <select id="fonte-forma" class="campo" aria-label="Fonte"></select>
-      <label class="chave"><span>Negrito</span><input type="checkbox" id="negrito-forma"></label>
+  <section class="aba" data-aba="forma" role="tabpanel" hidden>
+    <h2>Formato</h2>
+    <div class="opcoes" id="tipo-forma" role="radiogroup" aria-label="Formato da bolha">
+      <button class="opcao" data-value="circle">Círculo</button>
+      <button class="opcao" data-value="builtin">Forma</button>
+      <button class="opcao" data-value="text">Texto</button>
+      <button class="opcao" data-value="image">Imagem</button>
     </div>
+    <div id="forma-builtin" class="botoes" hidden></div>
+    <div id="forma-texto" hidden>
+      <input id="texto-forma" class="campo" type="text" maxlength="24" placeholder="Digite um texto" autocomplete="off">
+      <div class="linha-dupla">
+        <select id="fonte-forma" class="campo" aria-label="Fonte"></select>
+        <label class="chave"><span>Negrito</span><input type="checkbox" id="negrito-forma"></label>
+      </div>
+    </div>
+    <div id="forma-imagem" hidden>
+      <div class="botoes"><button class="botao" id="btn-forma-arquivo">Escolher PNG ou SVG</button></div>
+      <input type="file" id="arquivo-forma" accept="image/*" hidden>
+    </div>
+    <p class="nota" id="nota-forma" hidden></p>
+    <div data-slider="shape_morph" data-label="Quanto da forma" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="shape_on"></div>
+    <div data-slider="shape_scale" data-label="Escala" data-min="0.4" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="shape_on"></div>
+    <div data-slider="shape_angle" data-label="Rotação" data-min="-180" data-max="180" data-step="1" data-fmt="deg" data-sub="shape_on"></div>
+    <div data-slider="shape_spin" data-label="Girar sozinha" data-min="-1" data-max="1" data-step="0.01" data-fmt="rps" data-sub="shape_on"></div>
+    <h2>Metal</h2>
+    <div data-slider="tint" data-label="Cor do metal" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+    <div class="linha sub" data-sub-of="tint"><label for="tom">Tom</label><output></output><input type="range" id="tom" min="0" max="1" step="0.005"></div>
+    <div data-slider="iridescence" data-label="Arco-íris na borda" data-min="0" data-max="4" data-step="0.01" data-fmt="x"></div>
+  </section>
+
+  <section class="aba" data-aba="gotas" role="tabpanel" hidden>
+    <h2>Dividir</h2>
+    <div data-check="split_on" data-label="Clique divide a bolha mais próxima"></div>
+    <div data-slider="child_size" data-label="Tamanho das filhas" data-min="0.15" data-max="0.85" data-step="0.01" data-fmt="%"></div>
+    <div data-slider="child_var" data-label="Variação de tamanho" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+    <div data-slider="max_drops" data-label="Máximo de bolhas" data-min="1" data-max="16" data-step="1" data-fmt="n"></div>
+    <h2>Comportamento</h2>
+    <div data-check="fuse" data-label="Fundir ao encostar"></div>
+    <div data-check="conserve" data-label="Conservar volume"></div>
+    <div data-check="child_follow" data-label="Filhas sentem mouse e inclinação"></div>
+    <div data-check="child_attract_on" data-label="Filhas atraídas pela mãe"></div>
+    <div data-slider="child_attract" data-label="Força" data-min="0.1" data-max="4" data-step="0.01" data-fmt="x" data-sub="child_attract_on"></div>
+    <div data-slider="child_life" data-label="Voltar para a mãe após" data-min="0" data-max="30" data-step="0.5" data-fmt="s"></div>
+    <div class="botoes"><button class="botao" id="btn-juntar">Juntar todas</button></div>
+    <h2>Soltar sozinha</h2>
+    <div data-check="eject_on" data-label="Reações bruscas soltam gotas"></div>
+    <div data-slider="eject_threshold" data-label="Quão brusca" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="eject_on"></div>
+    <div data-slider="eject_count" data-label="Gotas por vez" data-min="1" data-max="6" data-step="1" data-fmt="n" data-sub="eject_on"></div>
+    <div data-check="eject_beat" data-label="Nas batidas do som" data-sub="eject_on"></div>
+    <div data-check="eject_motion" data-label="Em movimentos fortes" data-sub="eject_on"></div>
+    <div data-check="eject_impact" data-label="Ao bater nas bordas" data-sub="eject_on"></div>
+  </section>
+
+  <section class="aba" data-aba="forcas" role="tabpanel" hidden>
+    <h2>Mouse e dedo</h2>
+    <div data-check="pointer_on" data-label="Gravidade do mouse / dedo"></div>
+    <div data-slider="pointer_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="pointer_on"></div>
+    <div data-check="repel" data-label="Repelir em vez de atrair" data-sub="pointer_on"></div>
+    <h2>Inclinação</h2>
+    <div data-check="tilt_on" data-label="Acelerômetro"></div>
+    <div data-slider="tilt_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="tilt_on"></div>
+    <p class="nota" id="nota-sensor">Sem acelerômetro neste aparelho.</p>
+    <h2>Câmera</h2>
+    <div data-check="camera" data-label="Usar câmera"></div>
+    <div data-check="motion_on" data-label="Reagir ao movimento"></div>
+    <div data-slider="motion_gain" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="motion_on"></div>
+    <div data-check="reflect" data-label="Refletir câmera / fundo no cromo"></div>
+    <div data-check="auto" data-label="Dança automática antes de mexer"></div>
+  </section>
+
+  <section class="aba" data-aba="som" role="tabpanel" hidden>
+    <h2>Fonte</h2>
+    <div class="opcoes" id="fonte-som" role="radiogroup" aria-label="Fonte do som">
+      <button class="opcao" data-value="off">Desligado</button>
+      <button class="opcao" data-value="mic">Microfone</button>
+      <button class="opcao" data-value="system">Computador</button>
+      <button class="opcao" data-value="video">Vídeo de fundo</button>
+    </div>
+    <p class="nota" id="nota-som">Escolha de onde vem o som.</p>
+    <div class="medidor-som"><div><div id="nivel-som"></div></div><span id="batida-som" title="Batida"></span></div>
+    <div data-slider="audio_gain" data-label="Ganho" data-min="0.2" data-max="4" data-step="0.01" data-fmt="x"></div>
+    <h2>Batida</h2>
+    <div class="opcoes" id="modo-batida" role="radiogroup" aria-label="Como seguir a batida">
+      <button class="opcao" data-value="grid">No tempo</button>
+      <button class="opcao" data-value="hits">Em cada pancada</button>
+    </div>
+    <p class="nota" id="tempo-som"></p>
+    <div data-slider="audio_sens" data-label="Sensibilidade" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+    <h2>Reações</h2>
+    <div data-check="audio_pulse_on" data-label="Pulsar com os graves"></div>
+    <div data-slider="audio_pulse" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_pulse_on"></div>
+    <div data-check="audio_beat_on" data-label="Tremer nas batidas"></div>
+    <div data-slider="audio_beat" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_beat_on"></div>
+    <div data-check="audio_shape_on" data-label="Borda dança com os médios"></div>
+    <div data-slider="audio_shape" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shape_on"></div>
+    <div data-check="audio_shine_on" data-label="Brilho com os agudos"></div>
+    <div data-slider="audio_shine" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shine_on"></div>
+  </section>
+
+  <section class="aba" data-aba="visual" role="tabpanel" hidden>
+    <h2>Filtros</h2>
+    <div data-check="filters_on" data-label="Filtros ligados"></div>
+    <div class="botoes" id="looks"></div>
+    <div data-slider="bloom" data-label="Bloom (brilho que vaza)" data-min="0" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="filters_on"></div>
+    <div data-slider="bloom_threshold" data-label="A partir de que brilho" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="aberration" data-label="Aberração cromática" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="grain" data-label="Granulado" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="vignette" data-label="Vinheta" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="saturation" data-label="Saturação" data-min="0" data-max="2" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="scanlines" data-label="Linhas de TV" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="pixelate" data-label="Pixelado" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <div data-slider="posterize" data-label="Pôster (menos cores)" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
+    <h2>Fundo</h2>
+    <p class="nota" id="nota-fundo">Uma foto ou vídeo seu, guardado só neste navegador.</p>
+    <div class="botoes">
+      <button class="botao" id="btn-arquivo">Escolher foto ou vídeo</button>
+      <button class="botao perigo" id="btn-remover" hidden>Remover</button>
+    </div>
+    <input type="file" id="arquivo" accept="image/*,video/*">
+    <div data-slider="bg_bright" data-label="Brilho do fundo" data-min="0" data-max="2" data-step="0.01" data-fmt="%"></div>
+  </section>
+
   </div>
-  <div id="forma-imagem" hidden>
-    <div class="botoes"><button class="botao" id="btn-forma-arquivo">Escolher PNG ou SVG</button></div>
-    <input type="file" id="arquivo-forma" accept="image/*" hidden>
-  </div>
-  <p class="nota" id="nota-forma" hidden></p>
-  <div data-slider="shape_morph" data-label="Quanto da forma" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="shape_on"></div>
-  <div data-slider="shape_scale" data-label="Escala" data-min="0.4" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="shape_on"></div>
-  <div data-slider="shape_angle" data-label="Rotação" data-min="-180" data-max="180" data-step="1" data-fmt="deg" data-sub="shape_on"></div>
-  <div data-slider="shape_spin" data-label="Girar sozinha" data-min="-1" data-max="1" data-step="0.01" data-fmt="rps" data-sub="shape_on"></div>
-
-  <h2>Gotas</h2>
-  <div data-check="split_on" data-label="Clique divide a bolha mais próxima"></div>
-  <div data-slider="child_size" data-label="Tamanho das filhas" data-min="0.15" data-max="0.85" data-step="0.01" data-fmt="%"></div>
-  <div data-slider="child_var" data-label="Variação de tamanho" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
-  <div data-slider="max_drops" data-label="Máximo de bolhas" data-min="1" data-max="16" data-step="1" data-fmt="n"></div>
-  <div data-check="fuse" data-label="Fundir ao encostar"></div>
-  <div data-check="conserve" data-label="Conservar volume"></div>
-  <div data-check="child_follow" data-label="Filhas sentem mouse e inclinação"></div>
-  <div data-check="child_attract_on" data-label="Filhas atraídas pela mãe"></div>
-  <div data-slider="child_attract" data-label="Força" data-min="0.1" data-max="4" data-step="0.01" data-fmt="x" data-sub="child_attract_on"></div>
-  <div data-slider="child_life" data-label="Voltar para a mãe após" data-min="0" data-max="30" data-step="0.5" data-fmt="s"></div>
-  <div data-check="eject_on" data-label="Reações bruscas soltam gotas"></div>
-  <div data-slider="eject_threshold" data-label="Quão brusca" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="eject_on"></div>
-  <div data-slider="eject_count" data-label="Gotas por vez" data-min="1" data-max="6" data-step="1" data-fmt="n" data-sub="eject_on"></div>
-  <div data-check="eject_beat" data-label="Nas batidas do som" data-sub="eject_on"></div>
-  <div data-check="eject_motion" data-label="Em movimentos fortes" data-sub="eject_on"></div>
-  <div data-check="eject_impact" data-label="Ao bater nas bordas" data-sub="eject_on"></div>
-  <div class="botoes"><button class="botao" id="btn-juntar">Juntar todas</button></div>
-
-  <h2>Forças</h2>
-  <div data-check="pointer_on" data-label="Gravidade do mouse / dedo"></div>
-  <div data-slider="pointer_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="pointer_on"></div>
-  <div data-check="repel" data-label="Repelir em vez de atrair" data-sub="pointer_on"></div>
-  <div data-check="tilt_on" data-label="Inclinação (acelerômetro)"></div>
-  <div data-slider="tilt_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="tilt_on"></div>
-  <p class="nota" id="nota-sensor">Sem acelerômetro neste aparelho.</p>
-  <div data-check="motion_on" data-label="Reagir ao movimento"></div>
-  <div data-slider="motion_gain" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="motion_on"></div>
-  <div data-check="auto" data-label="Dança automática antes de mexer"></div>
-
-  <h2>Câmera</h2>
-  <div data-check="camera" data-label="Usar câmera"></div>
-  <div data-check="reflect" data-label="Refletir câmera / fundo no cromo"></div>
-
-  <h2>Som</h2>
-  <div class="opcoes" id="fonte-som" role="radiogroup" aria-label="Fonte do som">
-    <button class="opcao" data-value="off">Desligado</button>
-    <button class="opcao" data-value="mic">Microfone</button>
-    <button class="opcao" data-value="system">Computador</button>
-    <button class="opcao" data-value="video">Vídeo de fundo</button>
-  </div>
-  <p class="nota" id="nota-som">Escolha de onde vem o som.</p>
-  <div class="medidor-som"><div><div id="nivel-som"></div></div><span id="batida-som" title="Batida"></span></div>
-  <div data-slider="audio_gain" data-label="Ganho" data-min="0.2" data-max="4" data-step="0.01" data-fmt="x"></div>
-  <div data-slider="audio_sens" data-label="Sensibilidade da batida" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
-  <div data-check="audio_pulse_on" data-label="Pulsar com os graves"></div>
-  <div data-slider="audio_pulse" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_pulse_on"></div>
-  <div data-check="audio_beat_on" data-label="Tremer nas batidas"></div>
-  <div data-slider="audio_beat" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_beat_on"></div>
-  <div data-check="audio_shape_on" data-label="Borda dança com os médios"></div>
-  <div data-slider="audio_shape" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shape_on"></div>
-  <div data-check="audio_shine_on" data-label="Brilho com os agudos"></div>
-  <div data-slider="audio_shine" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shine_on"></div>
-
-  <h2>Aparência</h2>
-  <div data-slider="tint" data-label="Cor do metal" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
-  <div class="linha sub" data-sub-of="tint"><label for="tom">Tom</label><output></output><input type="range" id="tom" min="0" max="1" step="0.005"></div>
-  <div data-slider="iridescence" data-label="Arco-íris na borda" data-min="0" data-max="4" data-step="0.01" data-fmt="x"></div>
-
-  <h2>Filtros</h2>
-  <div data-check="filters_on" data-label="Filtros ligados"></div>
-  <div class="botoes" id="looks"></div>
-  <div data-slider="bloom" data-label="Bloom (brilho que vaza)" data-min="0" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="filters_on"></div>
-  <div data-slider="bloom_threshold" data-label="A partir de que brilho" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="aberration" data-label="Aberração cromática" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="grain" data-label="Granulado" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="vignette" data-label="Vinheta" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="saturation" data-label="Saturação" data-min="0" data-max="2" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="scanlines" data-label="Linhas de TV" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="pixelate" data-label="Pixelado" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-  <div data-slider="posterize" data-label="Pôster (menos cores)" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
-
-  <h2>Fundo</h2>
-  <p class="nota" id="nota-fundo">Uma foto ou vídeo seu, guardado só neste navegador.</p>
-  <div class="botoes">
-    <button class="botao" id="btn-arquivo">Escolher foto ou vídeo</button>
-    <button class="botao perigo" id="btn-remover" hidden>Remover</button>
-  </div>
-  <input type="file" id="arquivo" accept="image/*,video/*">
-  <div data-slider="bg_bright" data-label="Brilho do fundo" data-min="0" data-max="2" data-step="0.01" data-fmt="%"></div>
-
-  <h2></h2>
-  <div class="botoes"><button class="botao" id="btn-padrao">Restaurar padrão</button></div>
 </aside>
 
 <script type="module">

@@ -8,8 +8,11 @@ export const canMic = !!navigator.mediaDevices?.getUserMedia;
 // Sharing the computer's sound only exists in desktop Chrome / Edge (and friends).
 export const canSystem = !!navigator.mediaDevices?.getDisplayMedia && !mobile;
 
-const opts = { gain: 1, sens: 0.5 };
-export function setOptions(o) { Object.assign(opts, o); }
+const opts = { gain: 1, sens: 0.5, mode: 'grid' };
+export function setOptions(o) {
+    Object.assign(opts, o);
+    if (beatNode) beatNode.port.postMessage({ mode: opts.mode, sens: opts.sens });
+}
 
 let ctx = null;
 let analyser = null;
@@ -18,7 +21,11 @@ let stream = null;       // mic / display stream, to stop its tracks
 let kind = 'off';
 let media = null;        // the background <video> while it is the source
 const mediaNodes = new WeakMap(); // a media element can only be wrapped once
-const listeners = { state: [], frame: [] };
+// Beats come from an AudioWorklet (web/beat-worklet.js) on the audio clock; the old per-frame
+// detector below is only a fallback for browsers without worklets.
+let beatNode = null;
+let workletReady = null;
+const listeners = { state: [], frame: [], beat: [], tempo: [] };
 export function on(ev, cb) { listeners[ev].push(cb); }
 const emit = (ev, ...a) => listeners[ev].forEach((cb) => cb(...a));
 export const current = () => kind;
@@ -80,13 +87,47 @@ export async function start(which, getMedia) {
     analyser.minDecibels = -85;
     analyser.maxDecibels = -20;
     input.connect(analyser);
+    await startBeats(c, input);
     kind = which;
     reset();
     emit('state', kind);
     requestAnimationFrame(tick);
 }
 
+async function startBeats(c, src) {
+    if (!c.audioWorklet) return;
+    try {
+        workletReady ||= c.audioWorklet.addModule('./beat-worklet.js');
+        await workletReady;
+        beatNode = new AudioWorkletNode(c, 'beat', { numberOfOutputs: 1 });
+        // Keep it pulled by the graph without making a sound.
+        const silent = c.createGain();
+        silent.gain.value = 0;
+        beatNode.connect(silent).connect(c.destination);
+        beatNode.port.postMessage({ mode: opts.mode, sens: opts.sens });
+        beatNode.port.onmessage = (e) => {
+            const d = e.data;
+            if (d.beat) {
+                bolha_beat(d.beat);
+                emit('beat', d.beat, d.predicted, d.t);
+            }
+            if (d.beat || d.tempo) emit('tempo', d.bpm, d.locked);
+        };
+        src.connect(beatNode);
+    } catch (err) {
+        console.warn('Bolha: detector de batidas no worklet indisponível; usando o simples.', err);
+        beatNode = null;
+    }
+}
+
 export function stop(notify = true) {
+    if (beatNode) {
+        try { if (input) input.disconnect(beatNode); } catch {}
+        beatNode.port.onmessage = null;
+        beatNode.disconnect();
+        beatNode = null;
+    }
+    emit('tempo', 0, false);
     if (input && analyser) { try { input.disconnect(analyser); } catch {} }
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (media) media.muted = true;
@@ -169,8 +210,11 @@ function analyze(now) {
     out[3] = vals[1]; out[4] = vals[2]; out[5] = vals[3]; out[6] = vals[4];
     bolha_audio(out);
 
-    // Beats: a jump in the low end's energy well above how much it usually moves. The band's
-    // average (not bin by bin) keeps noise and hiss from looking like hits.
+    emit('frame', levelEnv, vals);
+    if (beatNode) return;
+
+    // Fallback beats (no AudioWorklet): a jump in the low end's energy well above how much it
+    // usually moves. The band's average (not bin by bin) keeps noise and hiss from looking like hits.
     const low = bandAvg(30, 160);
     const flux = Math.max(0, low - prevLow);
     prevLow = low;
@@ -185,8 +229,8 @@ function analyze(now) {
         lastBeat = now;
         beat = Math.min(1, (flux - thr) / (thr + 1e-3) + 0.2);
         bolha_beat(beat);
+        emit('beat', beat, false);
     }
-    emit('frame', levelEnv, beat, vals);
 }
 
 export const isMobile = mobile;

@@ -42,7 +42,9 @@ python servir.py
 ```
 
 O endereço `http://localhost:8000` abre sozinho. Permita a câmera quando o navegador pedir.
-Use Chrome ou Edge atualizados (WebGPU).
+Use Chrome ou Edge atualizados (WebGPU, ou WebGL2 onde não houver).
+
+Outra porta, sem abrir o navegador: `python servir.py 8001 --sem-navegador`.
 
 > Abrir o `index.html` direto pelo arquivo não funciona: o navegador só carrega o wasm e libera
 > a câmera quando a página vem de um servidor (localhost serve).
@@ -59,7 +61,8 @@ Use Chrome ou Edge atualizados (WebGPU).
 | `src/input.rs` | Ponte entre a página e o app (grade de movimento e quadro da câmera) |
 | `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque, ponteiro e acelerômetro |
 | `web/shape.js` | Formas: desenha a forma, texto ou imagem num canvas, tira o campo de distância (Felzenszwalb) e "infla" o interior (Poisson) para o domo cromado |
-| `web/audio.js` | Fontes de som, análise (graves, médios, agudos com nível automático) e detecção de batidas |
+| `web/audio.js` | Fontes de som e análise (graves, médios, agudos com nível automático) |
+| `web/beat-worklet.js` | Batidas no relógio do áudio: ataques do bumbo, BPM por autocorrelação e grade de tempo ("No tempo") ou cada ataque ("Em cada pancada") |
 | `web/ui.js` | Botões, painel de configurações (envia a lista para `input::Config`) e o fundo salvo no IndexedDB |
 
 Ajustes rápidos:
@@ -94,6 +97,7 @@ copy web\index.html dist\
 copy web\camera.js dist\
 copy web\ui.js dist\
 copy web\audio.js dist\
+copy web\beat-worklet.js dist\
 copy web\shape.js dist\
 ```
 

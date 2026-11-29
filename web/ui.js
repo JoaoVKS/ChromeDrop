@@ -29,7 +29,7 @@ const DEFAULTS = {
     motion_on: true, motion_gain: 1, auto: true,
     hue: 0.9, tint: 0, iridescence: 1, reflect: true, bg_bright: 0.8,
     camera: true,
-    audio_source: 'off', audio_gain: 1, audio_sens: 0.5,
+    audio_source: 'off', audio_gain: 1, audio_sens: 0.5, audio_beat_mode: 'grid',
     audio_pulse_on: true, audio_pulse: 1, audio_beat_on: true, audio_beat: 1,
     audio_shape_on: true, audio_shape: 1, audio_shine_on: true, audio_shine: 1,
     split_on: true, child_size: 0.45, child_var: 0.3, max_drops: 10, fuse: true, conserve: true,
@@ -50,7 +50,7 @@ const LOOKS = {
     'Filme antigo': { grain: 0.7, vignette: 0.8, saturation: 0.15, bloom: 0.4, bloom_threshold: 0.6 },
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
-const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens'];
+const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens', 'audio_beat_mode'];
 const kept = () => Object.fromEntries(KEEP.map((k) => [k, cfg[k]]));
 const PRESETS = {
     'Mercúrio': {},
@@ -79,7 +79,7 @@ function send() {
         if (k === 'shape_morph' && cfg.shape_kind === 'circle') return 0;
         return (k + '_on') in cfg && !cfg[k + '_on'] ? 0 : +cfg[k];
     })));
-    audio.setOptions({ gain: cfg.audio_gain, sens: cfg.audio_sens });
+    audio.setOptions({ gain: cfg.audio_gain, sens: cfg.audio_sens, mode: cfg.audio_beat_mode });
 }
 let saveTimer = 0;
 function save() {
@@ -218,6 +218,19 @@ function togglePanel(open = painel.hidden) {
     btnConfig.setAttribute('aria-pressed', String(open));
 }
 btnConfig.addEventListener('click', () => togglePanel());
+
+// Tabs: one section at a time, and the panel reopens on the last one used.
+const abaBtns = [...document.querySelectorAll('.aba-btn')];
+const abas = [...document.querySelectorAll('section.aba')];
+function showTab(name) {
+    if (!abas.some((s) => s.dataset.aba === name)) name = 'geral';
+    for (const b of abaBtns) b.setAttribute('aria-selected', String(b.dataset.aba === name));
+    for (const s of abas) s.hidden = s.dataset.aba !== name;
+    $('.conteudo').scrollTop = 0;
+    try { localStorage.setItem('bolha.aba', name); } catch {}
+}
+for (const b of abaBtns) b.addEventListener('click', () => showTab(b.dataset.aba));
+showTab(localStorage.getItem('bolha.aba') || 'geral');
 
 const btnTela = $('#btn-tela');
 const fsEl = document.documentElement;
@@ -452,16 +465,41 @@ audio.on('state', (kind) => {
 
 const nivel = $('#nivel-som'), batida = $('#batida-som');
 let beatTimer = 0;
-audio.on('frame', (level, beat) => {
+audio.on('frame', (level) => {
+    if (!painel.hidden) nivel.style.width = `${Math.round(level * 100)}%`;
+});
+audio.on('beat', () => {
     if (painel.hidden) return;
-    nivel.style.width = `${Math.round(level * 100)}%`;
-    if (beat > 0) {
-        batida.classList.add('on');
-        clearTimeout(beatTimer);
-        beatTimer = setTimeout(() => batida.classList.remove('on'), 90);
-    }
+    batida.classList.add('on');
+    clearTimeout(beatTimer);
+    beatTimer = setTimeout(() => batida.classList.remove('on'), 90);
 });
 audio.on('state', (kind) => { if (kind === 'off') nivel.style.width = '0%'; });
+
+// How to follow the beat: on the tempo grid, or on every hit.
+const modoBtns = [...document.querySelectorAll('#modo-batida .opcao')];
+const tempoSom = $('#tempo-som');
+function showBeatMode() {
+    for (const b of modoBtns) {
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(b.dataset.value === cfg.audio_beat_mode));
+    }
+}
+let lastTempo = '';
+function tempoText(bpm = 0, locked = false) {
+    let t;
+    if (audio.current() === 'off') t = cfg.audio_beat_mode === 'grid'
+        ? 'Segue o tempo da música: ignora sons fora da batida e completa as que faltarem.'
+        : 'Pulsa em cada pancada forte do grave, mesmo fora do tempo.';
+    else if (locked && bpm) t = `${Math.round(bpm)} BPM${cfg.audio_beat_mode === 'grid' ? ', seguindo o tempo' : ''}`;
+    else t = cfg.audio_beat_mode === 'grid' ? 'Procurando o tempo… (enquanto isso, segue cada pancada)' : 'Ouvindo…';
+    if (t !== lastTempo) { tempoSom.textContent = t; lastTempo = t; }
+}
+for (const b of modoBtns) b.addEventListener('click', () => { cfg.audio_beat_mode = b.dataset.value; showBeatMode(); send(); save(); tempoText(); });
+showBeatMode();
+tempoText();
+audio.on('tempo', tempoText);
+audio.on('state', () => tempoText());
 
 // ---- Shape -----------------------------------------------------------------------------------
 
