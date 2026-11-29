@@ -1,7 +1,7 @@
 // The page's own interface: full screen, hiding the interface, the settings panel (saved in
 // localStorage) and a background photo or video (saved in IndexedDB, so it never leaves this
 // browser and needs no hosting). Runs after camera.js has started the app.
-import { bolha_config, bolha_config_len, bolha_ui, bolha_bg, bolha_bg_clear, bolha_frame, bolha_frame_clear, bolha_cam_size } from './app.js';
+import { bolha_config, bolha_config_len, bolha_ui, bolha_gather, bolha_bg, bolha_bg_clear, bolha_frame, bolha_frame_clear, bolha_cam_size } from './app.js';
 import * as audio from './audio.js';
 
 const $ = (s) => document.querySelector(s);
@@ -11,7 +11,9 @@ const $ = (s) => document.querySelector(s);
 // Order matters: it is the order `input::Config` reads them in (src/input.rs).
 const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointer_on', 'pointer_g', 'repel',
     'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright',
-    'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine'];
+    'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine',
+    'split_on', 'child_size', 'child_var', 'max_drops', 'fuse', 'conserve', 'child_life', 'child_follow',
+    'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact'];
 const DEFAULTS = {
     size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
     pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
@@ -21,6 +23,9 @@ const DEFAULTS = {
     audio_source: 'off', audio_gain: 1, audio_sens: 0.5,
     audio_pulse_on: true, audio_pulse: 1, audio_beat_on: true, audio_beat: 1,
     audio_shape_on: true, audio_shape: 1, audio_shine_on: true, audio_shine: 1,
+    split_on: true, child_size: 0.45, child_var: 0.3, max_drops: 10, fuse: true, conserve: true,
+    child_life: 0, child_follow: true,
+    eject_on: false, eject_threshold: 0.5, eject_count: 2, eject_beat: true, eject_motion: true, eject_impact: true,
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
 const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens'];
@@ -33,6 +38,8 @@ const PRESETS = {
     'Sem atrito': { viscosity: 0.2, bounce: 0.85, wrap: true, deform: 1.4 },
     'Fugitiva': { repel: true, pointer_g: 1.6, bounce: 0.6 },
     'Ímã forte': { pointer_g: 3.5, deform: 2.6, viscosity: 0.8 },
+    'Chuva de gotas': { eject_on: true, eject_threshold: 0.25, eject_count: 3, child_life: 6, bounce: 0.6, max_drops: 16, child_var: 0.7 },
+    'Bolinhas de gude': { fuse: false, bounce: 0.85, child_size: 0.55, viscosity: 0.6, max_drops: 12 },
 };
 
 if (bolha_config_len() !== ORDER.length) console.warn('Bolha: a lista de configurações não bate com o app.');
@@ -54,6 +61,8 @@ function save() {
 const fmt = {
     x: (v) => `${(+v).toFixed(2)}×`,
     '%': (v) => `${Math.round(v * 100)}%`,
+    n: (v) => `${Math.round(v)}`,
+    s: (v) => (+v === 0 ? 'nunca' : `${(+v).toFixed(1)} s`),
 };
 
 // Build the controls from the data-* placeholders in index.html.
@@ -129,6 +138,7 @@ for (const [name, values] of Object.entries(PRESETS)) {
     });
     $('#predefinicoes').append(b);
 }
+$('#btn-juntar').addEventListener('click', () => bolha_gather());
 $('#btn-padrao').addEventListener('click', () => {
     cfg = { ...DEFAULTS, ...kept() };
     applyAll();

@@ -12,6 +12,7 @@ struct U {
     look: vec4<f32>,      // chrome tint hue, tint amount, iridescence, background on
     bgp: vec4<f32>,       // background brightness
     lobes: array<vec4<f32>, 8>, // xy device px, radius device px
+    drops: array<vec4<f32>, 15>, // child drops: xy, radius, blend width (device px)
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -33,6 +34,24 @@ struct VO { @builtin(position) pos: vec4<f32> };
 fn smin(a: f32, b: f32, k: f32) -> f32 {
     let h = max(k - abs(a - b), 0.0) / k;
     return min(a, b) - h * h * k * 0.25;
+}
+
+// The whole liquid: main bubble (with its lobes) smooth-unioned with every child drop. Also
+// returns the radius of whichever blob a point mostly belongs to, so each one gets its own dome.
+fn field(p: vec2<f32>) -> vec2<f32> {
+    var s = sdf(p);
+    var rad = u.body.z;
+    for (var i = 0; i < 15; i++) {
+        let d = u.drops[i];
+        if (d.z > 0.5) {
+            let sd = length(p - d.xy) - d.z;
+            let k = max(d.w, 0.5);
+            let h = clamp(0.5 + 0.5 * (sd - s) / k, 0.0, 1.0);
+            s = mix(sd, s, h) - k * h * (1.0 - h);
+            rad = mix(d.z, rad, h);
+        }
+    }
+    return vec2<f32>(s, rad);
 }
 
 fn sdf(p: vec2<f32>) -> f32 {
@@ -61,9 +80,10 @@ fn sdf(p: vec2<f32>) -> f32 {
     return s;
 }
 
-// Height of the dome over p, 0 at the rim, 1 at the top of a perfect sphere.
-fn height(s: f32) -> f32 {
-    let r = u.body.z;
+// Height of the dome over p, 0 at the rim, 1 at the top of a perfect sphere of radius r.
+fn height(f: vec2<f32>) -> f32 {
+    let s = f.x;
+    let r = max(f.y, 1.0);
     // Saturate depth smoothly so merged lobes don't leave a crease where they pass the radius.
     let q0 = max(-s, 0.0);
     let k = r * 0.35;
@@ -144,10 +164,11 @@ fn hue(h: f32) -> vec3<f32> {
     let picture = to_linear(textureSampleLevel(bgtex, samp, clamp(st, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb) * u.bgp.x;
     bg = select(bg, picture, u.look.w > 0.5);
 
-    let s = sdf(p);
+    let here = field(p);
+    let s = here.x;
 
     // Soft shadow pooled under the body, and a glow that grows with movement.
-    let below = sdf(p - vec2<f32>(0.0, r * 0.22));
+    let below = field(p - vec2<f32>(0.0, r * 0.22)).x;
     let shadow = exp(-max(below, 0.0) / (r * 0.35)) * smoothstep(-r * 0.3, r * 0.6, p.y - u.body.y);
     bg *= 1.0 - 0.75 * shadow;
     let glow = exp(-max(s, 0.0) / (r * 0.18));
@@ -162,9 +183,10 @@ fn hue(h: f32) -> vec3<f32> {
 
     // Normal from the dome's slope (exact for a sphere), y flipped to up.
     let e = 1.0;
-    let hx = (height(sdf(p + vec2<f32>(e, 0.0))) - height(sdf(p - vec2<f32>(e, 0.0)))) / (2.0 * e);
-    let hy = (height(sdf(p + vec2<f32>(0.0, e))) - height(sdf(p - vec2<f32>(0.0, e)))) / (2.0 * e);
-    var g = vec2<f32>(-hx * r, -hy * r);
+    let hx = (height(field(p + vec2<f32>(e, 0.0))) - height(field(p - vec2<f32>(e, 0.0)))) / (2.0 * e);
+    let hy = (height(field(p + vec2<f32>(0.0, e))) - height(field(p - vec2<f32>(0.0, e)))) / (2.0 * e);
+    let lr = max(here.y, 1.0);
+    var g = vec2<f32>(-hx * lr, -hy * lr);
     let gl = length(g);
     g = g / max(1.0, gl / 12.0); // the rim's slope is infinite; keep it finite
     let n = normalize(vec3<f32>(g.x, -g.y, 1.0));

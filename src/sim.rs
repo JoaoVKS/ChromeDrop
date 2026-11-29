@@ -42,6 +42,37 @@ impl Spring1 {
     }
 }
 
+/// Most child drops alive at once (the shader's array; the main bubble is extra).
+pub const MAX_DROPS: usize = 15;
+/// Drops smaller than this (area, in base bubbles) aren't made.
+const MIN_M: f32 = 0.005;
+/// Seconds after being born before a drop may merge again (so a split can pinch off).
+const COOLDOWN: f32 = 1.0;
+/// How fast a split flings the halves apart (stage units/s).
+const SPLIT_SPEED: f32 = 1.3;
+
+#[derive(Clone, Copy, PartialEq)]
+enum DropState {
+    Free,
+    /// Heading back to the main bubble (lifetime over, or "juntar todas").
+    Return,
+    /// Flowing into the drop with this id (0 is the main bubble), shrinking away.
+    Absorb(u32),
+}
+
+/// A child drop: a plain round blob with its own momentum.
+#[derive(Clone, Copy)]
+struct Drop {
+    id: u32,
+    pos: [f32; 2],
+    vel: [f32; 2],
+    /// Area, in base bubbles (the main bubble starts at 1).
+    m: f32,
+    r: Spring1,
+    age: f32,
+    state: DropState,
+}
+
 #[derive(Clone, Copy, Default)]
 struct Lobe {
     pos: Spring2,
@@ -78,6 +109,13 @@ pub struct Sim {
     /// Seconds since the last real motion grid; drives the idle demo.
     quiet: f32,
     pub source: u8,
+    /// The child drops, and the main bubble's own area (1 until it splits).
+    drops: Vec<Drop>,
+    main_m: f32,
+    next_id: u32,
+    gather_gen: u64,
+    /// Seconds until drops may be flung out again.
+    eject_cool: f32,
 }
 
 /// What the shader needs, in stage units.
@@ -91,6 +129,8 @@ pub struct Pose {
     pub energy: f32,
     /// What lights the glow and the rainbow: movement, plus the treble when it is asked to.
     pub glow: f32,
+    /// Child drops: x, y, radius, and how softly each blends into the rest (all stage units).
+    pub drops: [[f32; 4]; MAX_DROPS],
 }
 
 pub const BASE_RADIUS: f32 = 0.26;
@@ -131,8 +171,27 @@ impl Default for Sim {
             seed: 0x9e37_79b9,
             quiet: 99.0,
             source: 0,
+            drops: Vec::new(),
+            main_m: 1.0,
+            next_id: 1,
+            gather_gen: 0,
+            eject_cool: 0.0,
         }
     }
+}
+
+fn radius_of(cfg: &Config, m: f32) -> f32 {
+    BASE_RADIUS * cfg.size * m.max(0.0).sqrt()
+}
+
+fn rotate(v: [f32; 2], a: f32) -> [f32; 2] {
+    let (s, c) = a.sin_cos();
+    [v[0] * c - v[1] * s, v[0] * s + v[1] * c]
+}
+
+fn norm(v: [f32; 2]) -> Option<[f32; 2]> {
+    let l = (v[0] * v[0] + v[1] * v[1]).sqrt();
+    (l > 1e-5).then(|| [v[0] / l, v[1] / l])
 }
 
 impl Sim {
@@ -151,6 +210,264 @@ impl Sim {
             if reshuffle {
                 self.phases[m] = self.rand() * std::f32::consts::TAU;
             }
+        }
+    }
+
+    fn random_dir(&mut self) -> [f32; 2] {
+        let a = self.rand() * std::f32::consts::TAU;
+        [a.cos(), a.sin()]
+    }
+
+    /// Room for another drop under the "máximo de bolhas" setting?
+    fn room(&self, cfg: &Config) -> bool {
+        let alive = self.drops.iter().filter(|d| !matches!(d.state, DropState::Absorb(_))).count();
+        alive + 1 < cfg.max_drops && self.drops.len() < MAX_DROPS
+    }
+
+    fn spawn(&mut self, cfg: &Config, pos: [f32; 2], vel: [f32; 2], m: f32) {
+        let id = self.next_id;
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        let r = radius_of(cfg, m);
+        self.drops.push(Drop { id, pos, vel, m, r: Spring1 { x: r * 0.55, v: 0.0 }, age: 0.0, state: DropState::Free });
+    }
+
+    /// A tap at `p`: the bubble nearest to it (by its edge) splits in two, the new half
+    /// flying off toward the tap.
+    fn split_nearest(&mut self, cfg: &Config, p: [f32; 2]) {
+        let main_r = self.size.x;
+        let edge = |c: [f32; 2], r: f32| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2)).sqrt() - r;
+        let mut best: Option<usize> = None;
+        let mut bd = edge(self.body, main_r);
+        for (i, d) in self.drops.iter().enumerate() {
+            if d.state == DropState::Free && edge(d.pos, d.r.x) < bd {
+                bd = edge(d.pos, d.r.x);
+                best = Some(i);
+            }
+        }
+        let var = 1.0 + cfg.child_var * (self.rand() - 0.5) * 1.2;
+        let frac = (cfg.child_size * var).clamp(0.08, 0.95);
+        if !self.room(cfg) {
+            self.ring(0.3 * cfg.jelly, false);
+            return;
+        }
+        let fallback = self.random_dir();
+        let (pos, vel, m, r) = match best {
+            None => (self.body, self.vel, self.main_m, main_r),
+            Some(i) => {
+                let d = &self.drops[i];
+                (d.pos, d.vel, d.m, d.r.x)
+            }
+        };
+        let mc = m * frac * frac;
+        // Too small to split, or (with volume kept) the parent would all but vanish.
+        let floor = if best.is_none() { 0.2 } else { MIN_M };
+        if mc < MIN_M || (cfg.conserve && m - mc < floor) {
+            self.ring(0.3 * cfg.jelly, false);
+            return;
+        }
+        let dir = norm([p[0] - pos[0], p[1] - pos[1]]).filter(|_| bd > -r * 0.6).unwrap_or(fallback);
+        let left = if cfg.conserve { m - mc } else { m };
+        let child_pos = [pos[0] + dir[0] * r * 0.45, pos[1] + dir[1] * r * 0.45];
+        let child_vel = [vel[0] + dir[0] * SPLIT_SPEED, vel[1] + dir[1] * SPLIT_SPEED];
+        let recoil = SPLIT_SPEED * mc / left.max(0.05);
+        match best {
+            None => {
+                self.main_m = left;
+                self.vel[0] -= dir[0] * recoil;
+                self.vel[1] -= dir[1] * recoil;
+                self.ring(0.35 * cfg.jelly, false);
+            }
+            Some(i) => {
+                let d = &mut self.drops[i];
+                d.m = left;
+                d.vel[0] -= dir[0] * recoil;
+                d.vel[1] -= dir[1] * recoil;
+                d.age = 0.0;
+            }
+        }
+        self.spawn(cfg, child_pos, child_vel, mc);
+    }
+
+    /// Flings `count` drops out of the main bubble around `dir`, from its rim.
+    fn eject(&mut self, cfg: &Config, dir: [f32; 2], spread: f32, speed: f32, count: usize) {
+        let r = self.size.x;
+        for _ in 0..count {
+            if !self.room(cfg) {
+                break;
+            }
+            let var = 1.0 + cfg.child_var * (self.rand() - 0.5) * 1.2;
+            let frac = (cfg.child_size * 0.7 * var).clamp(0.06, 0.9);
+            let mc = self.main_m * frac * frac;
+            if mc < MIN_M || (cfg.conserve && self.main_m - mc < 0.25) {
+                break;
+            }
+            if cfg.conserve {
+                self.main_m -= mc;
+            }
+            let d = rotate(dir, (self.rand() - 0.5) * spread);
+            let s = speed * (0.75 + 0.5 * self.rand());
+            let pos = [self.body[0] + d[0] * r * 0.75, self.body[1] + d[1] * r * 0.75];
+            let vel = [self.vel[0] * 0.5 + d[0] * s, self.vel[1] * 0.5 + d[1] * s];
+            self.spawn(cfg, pos, vel, mc);
+        }
+    }
+
+    /// One physics substep for the child drops.
+    fn drops_substep(&mut self, cfg: &Config, aspect: [f32; 2], h: f32, pointer: Option<[f32; 2]>, pointer_g: f32, tilt: [f32; 2]) {
+        let main = (self.body, self.size.x);
+        let targets: Vec<(u32, [f32; 2])> = self.drops.iter().map(|d| (d.id, d.pos)).collect();
+        let pull = self.pull;
+        for d in &mut self.drops {
+            d.age += h;
+            if let DropState::Absorb(into) = d.state {
+                // Flow into the other blob's middle while shrinking away.
+                let to = if into == 0 { main.0 } else { targets.iter().find(|t| t.0 == into).map(|t| t.1).unwrap_or(main.0) };
+                let k = (h * 14.0).min(1.0);
+                for a in 0..2 {
+                    d.vel[a] = (to[a] - d.pos[a]) * 14.0;
+                    d.pos[a] += (to[a] - d.pos[a]) * k;
+                }
+                continue;
+            }
+            let mut acc = [0.0f32; 2];
+            let mut drag = DRAG * cfg.viscosity;
+            let to_main = [main.0[0] - d.pos[0], main.0[1] - d.pos[1]];
+            let dist = (to_main[0] * to_main[0] + to_main[1] * to_main[1]).sqrt().max(1e-4);
+            if d.state == DropState::Return {
+                // Home, firmly.
+                acc = [to_main[0] / dist * 5.0, to_main[1] / dist * 5.0];
+                drag += 1.5;
+            } else {
+                if cfg.child_follow {
+                    acc = tilt;
+                    if let Some(p) = pointer {
+                        let v = [p[0] - d.pos[0], p[1] - d.pos[1]];
+                        let r2 = v[0] * v[0] + v[1] * v[1] + POINTER_SOFT * POINTER_SOFT;
+                        let g = pointer_g * pull / (r2 * r2.sqrt());
+                        acc[0] += g * v[0];
+                        acc[1] += g * v[1];
+                        if !cfg.repel {
+                            drag += 3.0 * pull * (-(v[0] * v[0] + v[1] * v[1]) / 0.04).exp();
+                        }
+                    }
+                }
+                // Mercury-like cohesion: once nearby, drops creep back to the big one.
+                if cfg.fuse && d.age > COOLDOWN && dist < 1.8 * (main.1 + d.r.x) {
+                    acc[0] += to_main[0] / dist * 1.2;
+                    acc[1] += to_main[1] / dist * 1.2;
+                }
+            }
+            let r = d.r.x;
+            for a in 0..2 {
+                d.vel[a] += (acc[a] - drag * d.vel[a]) * h;
+                d.pos[a] += d.vel[a] * h;
+                let half = aspect[a] * 0.5;
+                if cfg.wrap {
+                    let out = half + r * 1.3;
+                    if d.pos[a] > out {
+                        d.pos[a] -= 2.0 * out;
+                    } else if d.pos[a] < -out {
+                        d.pos[a] += 2.0 * out;
+                    }
+                } else {
+                    let lim = (half - r * 0.85).max(0.0);
+                    if d.pos[a].abs() > lim {
+                        d.pos[a] = d.pos[a].clamp(-lim, lim);
+                        if d.vel[a] * d.pos[a] > 0.0 {
+                            d.vel[a] *= -cfg.bounce;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Once a frame: drops that touch merge (or bump, with fusing off), lifetimes run out,
+    /// sizes ease toward their area, and the swallowed ones are cleared away.
+    fn drops_settle(&mut self, cfg: &Config, dt: f32) {
+        let (main_c, main_r, main_v) = (self.body, self.size.x, self.vel);
+        let mut merged_into_main = 0.0;
+        for d in &mut self.drops {
+            if cfg.child_life > 0.0 && d.state == DropState::Free && d.age > cfg.child_life {
+                d.state = DropState::Return;
+            }
+            if matches!(d.state, DropState::Absorb(_)) {
+                continue;
+            }
+            let v = [d.pos[0] - main_c[0], d.pos[1] - main_c[1]];
+            let dist = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-5);
+            let touch = main_r + d.r.x;
+            let may_merge = (cfg.fuse && d.age > COOLDOWN) || d.state == DropState::Return;
+            if may_merge && dist < touch * 0.75 {
+                if cfg.conserve {
+                    merged_into_main += d.m;
+                }
+                d.m = 0.0;
+                d.state = DropState::Absorb(0);
+            } else if !cfg.fuse && d.state == DropState::Free && dist < touch {
+                // Marbles: push out, bounce off.
+                let n = [v[0] / dist, v[1] / dist];
+                d.pos = [main_c[0] + n[0] * touch, main_c[1] + n[1] * touch];
+                let vn = (d.vel[0] - main_v[0]) * n[0] + (d.vel[1] - main_v[1]) * n[1];
+                if vn < 0.0 {
+                    d.vel[0] -= n[0] * vn * (1.0 + cfg.bounce);
+                    d.vel[1] -= n[1] * vn * (1.0 + cfg.bounce);
+                }
+            }
+        }
+        if merged_into_main > 0.0 {
+            self.main_m += merged_into_main;
+            self.ring(0.25 * cfg.jelly, false);
+        }
+        // Drop against drop.
+        let n = self.drops.len();
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let (a, b) = (self.drops[i], self.drops[j]);
+                if a.state != DropState::Free || b.state != DropState::Free {
+                    continue;
+                }
+                let v = [b.pos[0] - a.pos[0], b.pos[1] - a.pos[1]];
+                let dist = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-5);
+                let touch = a.r.x + b.r.x;
+                if cfg.fuse && a.age > COOLDOWN && b.age > COOLDOWN && dist < touch * 0.7 {
+                    // The smaller flows into the bigger.
+                    let (big, small) = if a.m >= b.m { (i, j) } else { (j, i) };
+                    let sm = self.drops[small].m;
+                    if cfg.conserve {
+                        self.drops[big].m += sm;
+                    }
+                    let into = self.drops[big].id;
+                    self.drops[small].m = 0.0;
+                    self.drops[small].state = DropState::Absorb(into);
+                } else if !cfg.fuse && dist < touch {
+                    let nrm = [v[0] / dist, v[1] / dist];
+                    let push = (touch - dist) * 0.5;
+                    for k in 0..2 {
+                        self.drops[i].pos[k] -= nrm[k] * push;
+                        self.drops[j].pos[k] += nrm[k] * push;
+                    }
+                    let vn = (b.vel[0] - a.vel[0]) * nrm[0] + (b.vel[1] - a.vel[1]) * nrm[1];
+                    if vn < 0.0 {
+                        let imp = -vn * (1.0 + cfg.bounce) * 0.5;
+                        for k in 0..2 {
+                            self.drops[i].vel[k] -= nrm[k] * imp;
+                            self.drops[j].vel[k] += nrm[k] * imp;
+                        }
+                    }
+                }
+            }
+        }
+        for d in &mut self.drops {
+            let goal = radius_of(cfg, d.m);
+            d.r.step(goal, 160.0, 12.0, dt.min(1.0 / 30.0));
+            d.r.x = d.r.x.max(0.0);
+        }
+        self.drops.retain(|d| !(matches!(d.state, DropState::Absorb(_)) && d.r.x < 0.004));
+        // Without volume bookkeeping (or once every drop is home) the main bubble finds its
+        // own size again.
+        if !cfg.conserve || self.drops.is_empty() {
+            self.main_m += (1.0 - self.main_m) * (dt * 0.8).min(1.0);
         }
     }
 
@@ -311,6 +628,24 @@ impl Sim {
         let home = if raw_tilt.is_none() && !cfg.wrap { HOME_K * (1.0 - self.pull) } else { 0.0 };
         let pointer_g = POINTER_G * cfg.pointer_g * if cfg.repel { -1.0 } else { 1.0 };
 
+        // Taps split the nearest bubble; "juntar todas" calls every drop home.
+        let (taps, gather_gen) = INPUT.with_borrow_mut(|i| (std::mem::take(&mut i.taps), i.gather_gen));
+        if cfg.split_on {
+            for t in taps {
+                self.split_nearest(&cfg, [(t[0] - 0.5) * aspect[0], (t[1] - 0.5) * aspect[1]]);
+            }
+        }
+        if gather_gen != self.gather_gen {
+            self.gather_gen = gather_gen;
+            for d in &mut self.drops {
+                if d.state == DropState::Free {
+                    d.state = DropState::Return;
+                }
+            }
+        }
+        self.eject_cool = (self.eject_cool - dt).max(0.0);
+        let eject_count = |t: f32, cfg: &Config| ((cfg.eject_count * (0.6 + 0.6 * t)).round() as usize).max(1);
+
         // The body leans toward the movement as a whole.
         let (mut cx, mut cy, mut w) = (0.0, 0.0, 0.0);
         for l in &self.lobes {
@@ -326,6 +661,13 @@ impl Sim {
         if rise > 0.01 {
             self.ring(rise * cfg.jelly, true);
         }
+        // A sudden burst of movement flings drops toward it.
+        let jolt = (rise * 3.0).min(1.0);
+        if cfg.eject_on && cfg.eject_motion && self.eject_cool <= 0.0 && rise > 0.02 && jolt > cfg.eject_threshold {
+            let dir = norm(lean).unwrap_or_else(|| self.random_dir());
+            self.eject(&cfg, dir, 1.4, 1.6, eject_count(jolt, &cfg));
+            self.eject_cool = 0.25;
+        }
 
         // Sound: beats ring the surface too; the bass swells the body; the mids hold the rim's
         // shapes open (mode 2 from the lowest mids up to mode 5 from the highest).
@@ -336,6 +678,12 @@ impl Sim {
             if cfg.audio_beat > 0.0 {
                 self.ring((0.25 + 0.6 * beat) * cfg.audio_beat * (0.4 + 0.6 * cfg.jelly), true);
             }
+            // A hard beat spits drops out in every direction.
+            if cfg.eject_on && cfg.eject_beat && self.eject_cool <= 0.0 && beat > cfg.eject_threshold {
+                let dir = self.random_dir();
+                self.eject(&cfg, dir, std::f32::consts::TAU, 1.8, eject_count(beat, &cfg));
+                self.eject_cool = 0.2;
+            }
         }
         let shape = [m0, m1, m2, m3].map(|b| (b * 0.045 * cfg.audio_shape).min(0.11));
         let swell = 1.0 + 0.3 * cfg.audio_pulse * bass.min(1.5);
@@ -344,7 +692,10 @@ impl Sim {
         let h = dt / n as f32;
         let t = self.t;
         let mut impact: f32 = 0.0;
-        let radius_goal = BASE_RADIUS * cfg.size;
+        // Which way is back from the wall that was hit (for the splash).
+        let mut impact_n = [0.0f32; 2];
+        let radius_goal = radius_of(&cfg, self.main_m);
+        let drop_tilt = [tilt_g * downhill[0], tilt_g * downhill[1]];
         let wobble_c = 2.4 / (0.4 + 0.6 * cfg.jelly);
         for _ in 0..n {
             // The forces from outside (not drag): these are what stretch the drop.
@@ -381,7 +732,11 @@ impl Sim {
                     if self.body[a].abs() > lim {
                         self.body[a] = self.body[a].clamp(-lim, lim);
                         if self.vel[a] * self.body[a] > 0.0 {
-                            impact = impact.max(self.vel[a].abs());
+                            if self.vel[a].abs() > impact {
+                                impact = self.vel[a].abs();
+                                impact_n = [0.0; 2];
+                                impact_n[a] = -self.body[a].signum();
+                            }
                             self.vel[a] *= -cfg.bounce;
                         }
                     }
@@ -417,16 +772,26 @@ impl Sim {
                 l.pos.step(goal, 70.0, 4.5, h);
                 l.radius.step(r * (0.12 + 0.3 * s), 80.0, 6.0, h);
             }
+            if !self.drops.is_empty() {
+                let tilt = if cfg.child_follow { drop_tilt } else { [0.0; 2] };
+                self.drops_substep(&cfg, aspect, h, pointer, pointer_g, tilt);
+            }
         }
         // Slow drift of the wobble phases keeps the rim alive.
         for (m, p) in self.phases.iter_mut().enumerate() {
             *p += dt * (0.3 + 0.17 * m as f32);
         }
 
-        // Hitting a wall makes it jiggle.
+        // Hitting a wall makes it jiggle, and a hard hit splashes drops back off the wall.
         if impact > 0.05 {
             self.ring((impact * 0.5).min(0.6) * cfg.jelly, false);
+            let hit = (impact / 2.5).min(1.0);
+            if cfg.eject_on && cfg.eject_impact && self.eject_cool <= 0.0 && hit > cfg.eject_threshold {
+                self.eject(&cfg, impact_n, 1.8, 0.6 + impact * 0.5, eject_count(hit, &cfg));
+                self.eject_cool = 0.25;
+            }
         }
+        self.drops_settle(&cfg, dt);
 
         let center = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
         let r = self.size.x;
@@ -471,6 +836,14 @@ impl Sim {
         modes[0] = (re * re + im * im).sqrt().min(0.2);
         phases[0] = im.atan2(re);
         let glow = (self.energy + cfg.audio_shine * (0.8 * treble + 0.2 * bass)).min(2.5);
-        Pose { center, radius: r, lobes, modes, phases, energy: self.energy, glow }
+        // Drops blend in softly (gooey bridges) when they fuse, or while pinching off / flowing
+        // home; with fusing off they stay crisp marbles.
+        let mut drops = [[0.0; 4]; MAX_DROPS];
+        for (slot, d) in drops.iter_mut().zip(&self.drops) {
+            let gooey = cfg.fuse || d.state != DropState::Free || d.age < COOLDOWN;
+            let k = if gooey { 0.85 * d.r.x.min(r) } else { 0.12 * d.r.x };
+            *slot = [d.pos[0], d.pos[1], d.r.x, k];
+        }
+        Pose { center, radius: r, lobes, modes, phases, energy: self.energy, glow, drops }
     }
 }

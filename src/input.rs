@@ -37,6 +37,10 @@ pub struct Input {
     /// Bumped on every detected beat, with how hard it hit (0..1).
     pub beat_gen: u64,
     pub beat: f32,
+    /// Quick taps / clicks since the sim last looked, 0..1 of the viewport (y down).
+    pub taps: Vec<[f32; 2]>,
+    /// Bumped by the "juntar todas" button: every drop heads back to the main bubble.
+    pub gather_gen: u64,
 }
 
 pub const AUDIO_LEN: usize = 7;
@@ -82,9 +86,32 @@ pub struct Config {
     pub audio_beat: f32,
     pub audio_shape: f32,
     pub audio_shine: f32,
+    /// A quick click / tap splits the nearest bubble in two.
+    pub split_on: bool,
+    /// Child radius as a fraction of its parent's, and how much it varies (0..1).
+    pub child_size: f32,
+    pub child_var: f32,
+    /// Most bubbles on screen, the main one included.
+    pub max_drops: usize,
+    /// Drops that touch flow back together (off: they bump like marbles).
+    pub fuse: bool,
+    /// Splitting takes volume from the parent; merging gives it back.
+    pub conserve: bool,
+    /// Seconds before a drop heads back home (0: never).
+    pub child_life: f32,
+    /// Drops feel the pointer's pull and the tilt too.
+    pub child_follow: bool,
+    /// Hard reactions fling drops out of the main bubble.
+    pub eject_on: bool,
+    /// How hard a reaction must be to fling drops (0 anything, 1 only the hardest).
+    pub eject_threshold: f32,
+    pub eject_count: f32,
+    pub eject_beat: bool,
+    pub eject_motion: bool,
+    pub eject_impact: bool,
 }
 
-pub const CONFIG_LEN: usize = 23;
+pub const CONFIG_LEN: usize = 37;
 
 impl Default for Config {
     fn default() -> Self {
@@ -112,6 +139,20 @@ impl Default for Config {
             audio_beat: 0.0,
             audio_shape: 0.0,
             audio_shine: 0.0,
+            split_on: true,
+            child_size: 0.45,
+            child_var: 0.3,
+            max_drops: 10,
+            fuse: true,
+            conserve: true,
+            child_life: 0.0,
+            child_follow: true,
+            eject_on: false,
+            eject_threshold: 0.5,
+            eject_count: 2.0,
+            eject_beat: true,
+            eject_motion: true,
+            eject_impact: true,
         }
     }
 }
@@ -146,6 +187,20 @@ impl Config {
             audio_beat: v[20].clamp(0.0, 4.0),
             audio_shape: v[21].clamp(0.0, 4.0),
             audio_shine: v[22].clamp(0.0, 4.0),
+            split_on: on(v[23]),
+            child_size: v[24].clamp(0.1, 0.9),
+            child_var: v[25].clamp(0.0, 1.0),
+            max_drops: (v[26].round().clamp(1.0, crate::sim::MAX_DROPS as f32 + 1.0)) as usize,
+            fuse: on(v[27]),
+            conserve: on(v[28]),
+            child_life: v[29].clamp(0.0, 120.0),
+            child_follow: on(v[30]),
+            eject_on: on(v[31]),
+            eject_threshold: v[32].clamp(0.0, 1.0),
+            eject_count: v[33].clamp(1.0, 6.0),
+            eject_beat: on(v[34]),
+            eject_motion: on(v[35]),
+            eject_impact: on(v[36]),
         })
     }
 }
@@ -245,6 +300,21 @@ pub fn beat(strength: f32) {
         i.beat_gen += 1;
         i.beat = strength.clamp(0.0, 1.0);
     });
+}
+
+pub fn tap(x: f32, y: f32) {
+    if !(x.is_finite() && y.is_finite()) {
+        return;
+    }
+    INPUT.with_borrow_mut(|i| {
+        if i.taps.len() < 16 {
+            i.taps.push([x, y]);
+        }
+    });
+}
+
+pub fn gather() {
+    INPUT.with_borrow_mut(|i| i.gather_gen += 1);
 }
 
 pub fn set_tilt(tilt: [f32; 2]) {

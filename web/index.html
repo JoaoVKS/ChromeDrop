@@ -115,6 +115,23 @@
   <div data-slider="bounce" data-label="Quique nas bordas" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
   <div data-check="wrap" data-label="Atravessar as bordas"></div>
 
+  <h2>Gotas</h2>
+  <div data-check="split_on" data-label="Clique divide a bolha mais próxima"></div>
+  <div data-slider="child_size" data-label="Tamanho das filhas" data-min="0.15" data-max="0.85" data-step="0.01" data-fmt="%"></div>
+  <div data-slider="child_var" data-label="Variação de tamanho" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+  <div data-slider="max_drops" data-label="Máximo de bolhas" data-min="1" data-max="16" data-step="1" data-fmt="n"></div>
+  <div data-check="fuse" data-label="Fundir ao encostar"></div>
+  <div data-check="conserve" data-label="Conservar volume"></div>
+  <div data-check="child_follow" data-label="Filhas sentem mouse e inclinação"></div>
+  <div data-slider="child_life" data-label="Voltar para a mãe após" data-min="0" data-max="30" data-step="0.5" data-fmt="s"></div>
+  <div data-check="eject_on" data-label="Reações bruscas soltam gotas"></div>
+  <div data-slider="eject_threshold" data-label="Quão brusca" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="eject_on"></div>
+  <div data-slider="eject_count" data-label="Gotas por vez" data-min="1" data-max="6" data-step="1" data-fmt="n" data-sub="eject_on"></div>
+  <div data-check="eject_beat" data-label="Nas batidas do som" data-sub="eject_on"></div>
+  <div data-check="eject_motion" data-label="Em movimentos fortes" data-sub="eject_on"></div>
+  <div data-check="eject_impact" data-label="Ao bater nas bordas" data-sub="eject_on"></div>
+  <div class="botoes"><button class="botao" id="btn-juntar">Juntar todas</button></div>
+
   <h2>Forças</h2>
   <div data-check="pointer_on" data-label="Gravidade do mouse / dedo"></div>
   <div data-slider="pointer_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="pointer_on"></div>

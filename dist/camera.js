@@ -1,7 +1,7 @@
 // Feeds the Rune app: a motion grid from frame differences (mirrored like a selfie, so x matches
 // the screen) and a small colour frame the chrome reflects. Without a camera, the mouse or a
 // finger stirs the same grid.
-import init, { bolha_motion, bolha_frame, bolha_frame_clear, bolha_source, bolha_cam_size, bolha_pointer, bolha_tilt } from './app.js';
+import init, { bolha_motion, bolha_frame, bolha_frame_clear, bolha_source, bolha_cam_size, bolha_pointer, bolha_tilt, bolha_tap } from './app.js';
 
 // Pointer events over the buttons and the settings panel are for them, not for the bubble.
 const overUi = (e) => !!(e.target && e.target.closest && e.target.closest('.ui'));
@@ -117,6 +117,21 @@ addEventListener('pointerdown', (e) => sendPointer(e, true), { passive: true });
 addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') sendPointer(e, false); }, { passive: true });
 addEventListener('pointercancel', (e) => sendPointer(e, false), { passive: true });
 document.documentElement.addEventListener('pointerleave', (e) => sendPointer(e, false));
+
+// A quick click or tap (short, barely moving) splits the nearest bubble.
+const presses = new Map();
+addEventListener('pointerdown', (e) => {
+    if (!overUi(e)) presses.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+}, { passive: true });
+addEventListener('pointerup', (e) => {
+    const p = presses.get(e.pointerId);
+    presses.delete(e.pointerId);
+    if (!p || overUi(e) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (performance.now() - p.t < 300 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12) {
+        bolha_tap(e.clientX / innerWidth, e.clientY / innerHeight);
+    }
+}, { passive: true });
+addEventListener('pointercancel', (e) => presses.delete(e.pointerId), { passive: true });
 addEventListener('blur', () => bolha_pointer(0.5, 0.5, false));
 
 // Accelerometer: gravity along the screen plane, in g, as if the drop sat on the glass and the

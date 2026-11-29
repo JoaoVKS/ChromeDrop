@@ -8,7 +8,7 @@ use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::EffectSite;
 
 use crate::input::{CAM_H, CAM_W, INPUT, config};
-use crate::sim::{GPU_LOBES, Sim};
+use crate::sim::{GPU_LOBES, MAX_DROPS, Sim};
 use crate::State;
 
 pub const BUBBLE: u32 = 1;
@@ -27,6 +27,7 @@ struct Uniforms {
     /// Background brightness, unused ×3.
     bgp: [f32; 4],
     lobes: [[f32; 4]; GPU_LOBES],
+    drops: [[f32; 4]; MAX_DROPS],
 }
 
 struct Gpu {
@@ -254,6 +255,11 @@ impl Compositor<State> for Gfx {
             let p = to_px([l[0], l[1]]);
             lobes[i] = [p[0], p[1], l[2] * unit, 0.0];
         }
+        let mut drops = [[0.0; 4]; MAX_DROPS];
+        for (slot, d) in drops.iter_mut().zip(&pose.drops) {
+            let p = to_px([d[0], d[1]]);
+            *slot = [p[0], p[1], d[2] * unit, d[3] * unit];
+        }
         let srgb = f.srgb_blend();
         let base = Uniforms {
             rect,
@@ -265,6 +271,7 @@ impl Compositor<State> for Gfx {
             look: [cfg.hue, cfg.tint, cfg.iridescence, if has_bg { 1.0 } else { 0.0 }],
             bgp: [cfg.bg_bright, 0.0, 0.0, 0.0],
             lobes,
+            drops,
         };
         crate::input::HUD.set((pose.energy, self.sim.source));
         gpu.pipeline(device, f.format);

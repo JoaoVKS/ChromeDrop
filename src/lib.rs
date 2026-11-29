@@ -175,6 +175,18 @@ mod web {
         super::input::beat(strength);
     }
 
+    /// A quick click / tap at this point (0..1 of the viewport): splits the nearest bubble.
+    #[wasm_bindgen]
+    pub fn bolha_tap(x: f32, y: f32) {
+        super::input::tap(x, y);
+    }
+
+    /// Calls every drop back to the main bubble.
+    #[wasm_bindgen]
+    pub fn bolha_gather() {
+        super::input::gather();
+    }
+
     #[wasm_bindgen]
     pub fn bolha_config_len() -> u32 {
         super::input::CONFIG_LEN as u32

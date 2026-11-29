@@ -19,6 +19,10 @@ Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. 
 - Reage ao som do microfone, do computador (Chrome/Edge no desktop: compartilhe uma aba ou a tela
   marcando "Compartilhar áudio") ou do vídeo de fundo: pulsa com os graves, treme nas batidas, a
   borda dança com os médios e brilha com os agudos. Cada reação liga/desliga e tem força própria.
+- Várias bolhas: um clique ou toque rápido divide a bolha mais próxima. As gotas se fundem ao
+  encostar (ou colidem como bolinhas de gude), podem conservar o volume, voltar para a mãe depois
+  de um tempo, e reações bruscas (batidas, movimentos fortes, pancadas na parede) podem soltar
+  gotas sozinhas. "Juntar todas" chama todas de volta.
 - Fundo com foto ou vídeo seu: fica guardado só no navegador (IndexedDB), sem hospedagem. Sem
   câmera, o cromo reflete esse fundo.
 
