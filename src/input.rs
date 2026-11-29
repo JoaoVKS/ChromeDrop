@@ -31,7 +31,15 @@ pub struct Input {
     /// Gravity's pull along the screen plane, in g (-1..1 each, y down), as the accelerometer
     /// reads it; `None` until a device reports one.
     pub tilt: Option<[f32; 2]>,
+    /// Sound, 0..~1 each, already smoothed and auto-levelled by the page: overall level, bass,
+    /// treble, then four bands across the mids (low to high).
+    pub audio: [f32; 7],
+    /// Bumped on every detected beat, with how hard it hit (0..1).
+    pub beat_gen: u64,
+    pub beat: f32,
 }
+
+pub const AUDIO_LEN: usize = 7;
 
 /// The settings panel. The page sends these as a flat list in this order (see `web/ui.js`).
 #[derive(Clone, Copy)]
@@ -68,9 +76,15 @@ pub struct Config {
     pub reflect: bool,
     /// Background picture brightness.
     pub bg_bright: f32,
+    /// Sound reactions (0 = off): size pulses with the bass, beats ring the surface, the mids
+    /// shape the rim, the treble lights up the rainbow and glow.
+    pub audio_pulse: f32,
+    pub audio_beat: f32,
+    pub audio_shape: f32,
+    pub audio_shine: f32,
 }
 
-pub const CONFIG_LEN: usize = 19;
+pub const CONFIG_LEN: usize = 23;
 
 impl Default for Config {
     fn default() -> Self {
@@ -94,6 +108,10 @@ impl Default for Config {
             iridescence: 1.0,
             reflect: true,
             bg_bright: 0.8,
+            audio_pulse: 0.0,
+            audio_beat: 0.0,
+            audio_shape: 0.0,
+            audio_shine: 0.0,
         }
     }
 }
@@ -124,6 +142,10 @@ impl Config {
             iridescence: v[16].clamp(0.0, 4.0),
             reflect: on(v[17]),
             bg_bright: v[18].clamp(0.0, 2.0),
+            audio_pulse: v[19].clamp(0.0, 4.0),
+            audio_beat: v[20].clamp(0.0, 4.0),
+            audio_shape: v[21].clamp(0.0, 4.0),
+            audio_shine: v[22].clamp(0.0, 4.0),
         })
     }
 }
@@ -202,6 +224,27 @@ pub fn set_source(source: u8) {
 
 pub fn set_pointer(pointer: Option<[f32; 2]>) {
     INPUT.with_borrow_mut(|i| i.pointer = pointer);
+}
+
+pub fn set_audio(values: &[f32]) {
+    if values.len() != AUDIO_LEN || values.iter().any(|x| !x.is_finite()) {
+        return;
+    }
+    INPUT.with_borrow_mut(|i| {
+        for (d, s) in i.audio.iter_mut().zip(values) {
+            *d = s.clamp(0.0, 2.0);
+        }
+    });
+}
+
+pub fn beat(strength: f32) {
+    if !strength.is_finite() {
+        return;
+    }
+    INPUT.with_borrow_mut(|i| {
+        i.beat_gen += 1;
+        i.beat = strength.clamp(0.0, 1.0);
+    });
 }
 
 pub fn set_tilt(tilt: [f32; 2]) {

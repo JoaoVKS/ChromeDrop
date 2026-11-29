@@ -259,7 +259,7 @@ impl Compositor<State> for Gfx {
             rect,
             view: [0.0, 0.0, size.0 as f32, size.1 as f32],
             body: [c[0], c[1], pose.radius * unit, f.rt.t as f32],
-            misc: [pose.energy, self.cam_weight, if srgb { 1.0 } else { 0.0 }, unit],
+            misc: [pose.glow, self.cam_weight, if srgb { 1.0 } else { 0.0 }, unit],
             modes: pose.modes,
             phases: pose.phases,
             look: [cfg.hue, cfg.tint, cfg.iridescence, if has_bg { 1.0 } else { 0.0 }],

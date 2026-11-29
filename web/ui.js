@@ -2,6 +2,7 @@
 // localStorage) and a background photo or video (saved in IndexedDB, so it never leaves this
 // browser and needs no hosting). Runs after camera.js has started the app.
 import { bolha_config, bolha_config_len, bolha_ui, bolha_bg, bolha_bg_clear, bolha_frame, bolha_frame_clear, bolha_cam_size } from './app.js';
+import * as audio from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -9,14 +10,21 @@ const $ = (s) => document.querySelector(s);
 
 // Order matters: it is the order `input::Config` reads them in (src/input.rs).
 const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointer_on', 'pointer_g', 'repel',
-    'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright'];
+    'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright',
+    'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine'];
 const DEFAULTS = {
     size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
     pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
     motion_on: true, motion_gain: 1, auto: true,
     hue: 0.9, tint: 0, iridescence: 1, reflect: true, bg_bright: 0.8,
     camera: true,
+    audio_source: 'off', audio_gain: 1, audio_sens: 0.5,
+    audio_pulse_on: true, audio_pulse: 1, audio_beat_on: true, audio_beat: 1,
+    audio_shape_on: true, audio_shape: 1, audio_shine_on: true, audio_shine: 1,
 };
+// Presets and "restore" change the look and feel, never where the camera or sound come from.
+const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens'];
+const kept = () => Object.fromEntries(KEEP.map((k) => [k, cfg[k]]));
 const PRESETS = {
     'Mercúrio': {},
     'Ouro': { tint: 0.85, hue: 0.9, iridescence: 0.6 },
@@ -33,7 +41,9 @@ let cfg = { ...DEFAULTS };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('bolha.config') || '{}')); } catch {}
 
 function send() {
-    bolha_config(new Float32Array(ORDER.map((k) => +cfg[k])));
+    // A reaction switched off is sent as strength 0.
+    bolha_config(new Float32Array(ORDER.map((k) => (k in cfg && (k + '_on') in cfg && !cfg[k + '_on'] ? 0 : +cfg[k]))));
+    audio.setOptions({ gain: cfg.audio_gain, sens: cfg.audio_sens });
 }
 let saveTimer = 0;
 function save() {
@@ -113,16 +123,14 @@ for (const [name, values] of Object.entries(PRESETS)) {
     b.className = 'botao';
     b.textContent = name;
     b.addEventListener('click', () => {
-        const camera = cfg.camera;
-        cfg = { ...DEFAULTS, ...values, camera };
+        cfg = { ...DEFAULTS, ...values, ...kept() };
         applyAll();
         save();
     });
     $('#predefinicoes').append(b);
 }
 $('#btn-padrao').addEventListener('click', () => {
-    const camera = cfg.camera;
-    cfg = { ...DEFAULTS, camera };
+    cfg = { ...DEFAULTS, ...kept() };
     applyAll();
     save();
 });
@@ -279,6 +287,7 @@ function videoLoop(now) {
 }
 
 async function showMedia(blob) {
+    if (audio.current() === 'video') audio.stop();
     clearMedia(false);
     mediaUrl = URL.createObjectURL(blob);
     isVideo = blob.type.startsWith('video/');
@@ -301,6 +310,7 @@ async function showMedia(blob) {
     $('#nota-fundo').textContent = isVideo ? 'Vídeo guardado só neste navegador.' : 'Foto guardada só neste navegador.';
 }
 function clearMedia(forget = true) {
+    if (audio.current() === 'video') audio.stop();
     if (media && isVideo) media.pause();
     media = null;
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -339,3 +349,67 @@ addEventListener('resize', () => {
 
 // Bring back the saved background, if any.
 dbGet('fundo').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: fundo salvo indisponível.', err));
+
+// ---- Sound -----------------------------------------------------------------------------------
+
+const fonteBtns = [...document.querySelectorAll('#fonte-som .opcao')];
+const notaSom = $('#nota-som');
+const SOURCE_NOTE = {
+    off: 'Escolha de onde vem o som.',
+    mic: 'Ouvindo o microfone.',
+    system: 'Ouvindo o som compartilhado. Para parar, escolha Desligado.',
+    video: 'Ouvindo o vídeo de fundo (com som).',
+};
+if (!audio.canSystem) fonteBtns.find((b) => b.dataset.value === 'system').hidden = true;
+if (!audio.canMic) fonteBtns.find((b) => b.dataset.value === 'mic').hidden = true;
+
+function showSource(kind, note) {
+    for (const b of fonteBtns) {
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(b.dataset.value === kind));
+    }
+    notaSom.textContent = note || SOURCE_NOTE[kind];
+}
+async function chooseSource(kind) {
+    if (kind === 'off') {
+        audio.stop();
+        cfg.audio_source = 'off';
+        save();
+        return showSource('off');
+    }
+    notaSom.textContent = kind === 'system' ? 'Escolha uma aba ou a tela e marque "Compartilhar áudio"…' : 'Pedindo acesso…';
+    try {
+        await audio.start(kind, () => media);
+        cfg.audio_source = kind;
+        save();
+    } catch (err) {
+        const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+        cfg.audio_source = 'off';
+        save();
+        showSource('off', denied ? 'Acesso negado pelo navegador.' : (err && err.message) || 'Não deu para usar essa fonte.');
+    }
+}
+for (const b of fonteBtns) b.addEventListener('click', () => chooseSource(b.dataset.value));
+audio.on('state', (kind) => {
+    showSource(kind, kind === 'off' && cfg.audio_source !== 'off' ? 'O som parou.' : undefined);
+    if (kind === 'off' && cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }
+});
+
+const nivel = $('#nivel-som'), batida = $('#batida-som');
+let beatTimer = 0;
+audio.on('frame', (level, beat) => {
+    if (painel.hidden) return;
+    nivel.style.width = `${Math.round(level * 100)}%`;
+    if (beat > 0) {
+        batida.classList.add('on');
+        clearTimeout(beatTimer);
+        beatTimer = setTimeout(() => batida.classList.remove('on'), 90);
+    }
+});
+audio.on('state', (kind) => { if (kind === 'off') nivel.style.width = '0%'; });
+
+// Only the microphone comes back by itself after a reload; sharing the computer's sound or
+// unmuting the video needs a fresh click.
+showSource('off');
+if (cfg.audio_source === 'mic') chooseSource('mic');
+else if (cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }

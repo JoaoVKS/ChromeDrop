@@ -71,6 +71,16 @@
   .botao.perigo { color: #ffb4b4; }
   .nota { font-size: 11.5px; color: rgba(255,255,255,.42); margin: 2px 0 4px; }
   #arquivo { display: none; }
+  .opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 0 4px; }
+  .opcao { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.06);
+           border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 7px 8px; cursor: pointer; }
+  .opcao:hover { background: rgba(255,255,255,.12); }
+  .opcao[aria-checked="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); color: #fff; }
+  .medidor-som { display: flex; align-items: center; gap: 10px; padding: 4px 0 6px; }
+  .medidor-som > div { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #nivel-som { height: 100%; width: 0; background: #8fb3ff; border-radius: 2px; transition: width .06s linear; }
+  #batida-som { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .25s; flex: none; }
+  #batida-som.on { background: #ffd36b; transition: none; }
 </style>
 </head>
 <body>
@@ -119,6 +129,26 @@
   <h2>Câmera</h2>
   <div data-check="camera" data-label="Usar câmera"></div>
   <div data-check="reflect" data-label="Refletir câmera / fundo no cromo"></div>
+
+  <h2>Som</h2>
+  <div class="opcoes" id="fonte-som" role="radiogroup" aria-label="Fonte do som">
+    <button class="opcao" data-value="off">Desligado</button>
+    <button class="opcao" data-value="mic">Microfone</button>
+    <button class="opcao" data-value="system">Computador</button>
+    <button class="opcao" data-value="video">Vídeo de fundo</button>
+  </div>
+  <p class="nota" id="nota-som">Escolha de onde vem o som.</p>
+  <div class="medidor-som"><div><div id="nivel-som"></div></div><span id="batida-som" title="Batida"></span></div>
+  <div data-slider="audio_gain" data-label="Ganho" data-min="0.2" data-max="4" data-step="0.01" data-fmt="x"></div>
+  <div data-slider="audio_sens" data-label="Sensibilidade da batida" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+  <div data-check="audio_pulse_on" data-label="Pulsar com os graves"></div>
+  <div data-slider="audio_pulse" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_pulse_on"></div>
+  <div data-check="audio_beat_on" data-label="Tremer nas batidas"></div>
+  <div data-slider="audio_beat" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_beat_on"></div>
+  <div data-check="audio_shape_on" data-label="Borda dança com os médios"></div>
+  <div data-slider="audio_shape" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shape_on"></div>
+  <div data-check="audio_shine_on" data-label="Brilho com os agudos"></div>
+  <div data-slider="audio_shine" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shine_on"></div>
 
   <h2>Aparência</h2>
   <div data-slider="tint" data-label="Cor do metal" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>

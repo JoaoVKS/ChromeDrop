@@ -72,6 +72,7 @@ pub struct Sim {
     energy: f32,
     last_energy: f32,
     grid_gen: u64,
+    beat_gen: u64,
     t: f32,
     seed: u32,
     /// Seconds since the last real motion grid; drives the idle demo.
@@ -88,6 +89,8 @@ pub struct Pose {
     pub modes: [f32; MODES],
     pub phases: [f32; MODES],
     pub energy: f32,
+    /// What lights the glow and the rainbow: movement, plus the treble when it is asked to.
+    pub glow: f32,
 }
 
 pub const BASE_RADIUS: f32 = 0.26;
@@ -123,6 +126,7 @@ impl Default for Sim {
             energy: 0.0,
             last_energy: 0.0,
             grid_gen: 0,
+            beat_gen: 0,
             t: 0.0,
             seed: 0x9e37_79b9,
             quiet: 99.0,
@@ -323,6 +327,19 @@ impl Sim {
             self.ring(rise * cfg.jelly, true);
         }
 
+        // Sound: beats ring the surface too; the bass swells the body; the mids hold the rim's
+        // shapes open (mode 2 from the lowest mids up to mode 5 from the highest).
+        let (audio, beat_gen, beat) = INPUT.with_borrow(|i| (i.audio, i.beat_gen, i.beat));
+        let [_level, bass, treble, m0, m1, m2, m3] = audio;
+        if beat_gen != self.beat_gen {
+            self.beat_gen = beat_gen;
+            if cfg.audio_beat > 0.0 {
+                self.ring((0.25 + 0.6 * beat) * cfg.audio_beat * (0.4 + 0.6 * cfg.jelly), true);
+            }
+        }
+        let shape = [m0, m1, m2, m3].map(|b| (b * 0.045 * cfg.audio_shape).min(0.11));
+        let swell = 1.0 + 0.3 * cfg.audio_pulse * bass.min(1.5);
+
         let n = ((dt / (1.0 / 240.0)).ceil() as usize).max(1);
         let h = dt / n as f32;
         let t = self.t;
@@ -381,10 +398,10 @@ impl Sim {
 
             self.center.step(lean, 40.0, 5.0, h);
             let breath = 0.006 * (t * 1.1).sin();
-            self.size.step(radius_goal * (1.0 + 0.1 * self.energy) + breath, 90.0, 7.0, h);
+            self.size.step(radius_goal * (1.0 + 0.1 * self.energy) * swell + breath, 140.0, 9.0, h);
             for (m, s) in self.modes.iter_mut().enumerate() {
                 let k = 120.0 + 60.0 * m as f32;
-                s.step(0.0, k, wobble_c, h);
+                s.step(shape[m], k, wobble_c, h);
                 s.x = s.x.clamp(-0.12, 0.12);
             }
             let c = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
@@ -453,6 +470,7 @@ impl Sim {
         }
         modes[0] = (re * re + im * im).sqrt().min(0.2);
         phases[0] = im.atan2(re);
-        Pose { center, radius: r, lobes, modes, phases, energy: self.energy }
+        let glow = (self.energy + cfg.audio_shine * (0.8 * treble + 0.2 * bass)).min(2.5);
+        Pose { center, radius: r, lobes, modes, phases, energy: self.energy, glow }
     }
 }

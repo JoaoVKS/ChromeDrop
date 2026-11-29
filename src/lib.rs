@@ -163,6 +163,18 @@ mod web {
         super::input::UI_HIDDEN.set(!visible);
     }
 
+    /// Sound analysis for this frame: level, bass, treble, four mid bands (0..~1 each).
+    #[wasm_bindgen]
+    pub fn bolha_audio(values: &[f32]) {
+        super::input::set_audio(values);
+    }
+
+    /// A beat just hit, this hard (0..1).
+    #[wasm_bindgen]
+    pub fn bolha_beat(strength: f32) {
+        super::input::beat(strength);
+    }
+
     #[wasm_bindgen]
     pub fn bolha_config_len() -> u32 {
         super::input::CONFIG_LEN as u32
