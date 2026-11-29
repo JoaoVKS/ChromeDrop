@@ -27,6 +27,10 @@ struct Uniforms {
     look: [f32; 4],
     /// Background brightness, unused ×3.
     bgp: [f32; 4],
+    /// Shape: how much shows (0..1), its box width and height, its deepest inside point (px).
+    shape: [f32; 4],
+    /// Shape rotation (radians), unused ×3.
+    shape2: [f32; 4],
     lobes: [[f32; 4]; GPU_LOBES],
     drops: [[f32; 4]; MAX_DROPS],
 }
@@ -48,18 +52,49 @@ struct Gpu {
     bg: wgpu::Texture,
     bg_size: [u32; 2],
     bg_gen: u64,
+    /// The main bubble's shape field (R16Float), and which `INPUT.shape_gen` it holds.
+    shape: wgpu::Texture,
+    shape_size: [u32; 2],
+    shape_gen: u64,
+    shape_depth: f32,
+    /// Whether the texture holds a shape at all (vs. the 1×1 placeholder).
+    has_shape: bool,
     group: wgpu::BindGroup,
     frame_gen: u64,
 }
 
 fn texture(device: &wgpu::Device, label: &str, w: u32, h: u32) -> wgpu::Texture {
+    texture_fmt(device, label, w, h, wgpu::TextureFormat::Rgba8Unorm)
+}
+
+/// f32 → IEEE half bits (round to nearest; tiny values flush to zero, which is fine for a
+/// distance field).
+fn f16_bits(x: f32) -> u16 {
+    let b = x.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let exp = ((b >> 23) & 0xff) as i32 - 127 + 15;
+    let man = b & 0x7f_ffff;
+    if exp <= 0 {
+        return sign;
+    }
+    if exp >= 31 {
+        return sign | 0x7c00;
+    }
+    let mut h = sign as u32 | ((exp as u32) << 10) | (man >> 13);
+    if man & 0x1000 != 0 {
+        h += 1; // round; a carry into the exponent is still the right value
+    }
+    h as u16
+}
+
+fn texture_fmt(device: &wgpu::Device, label: &str, w: u32, h: u32, format: wgpu::TextureFormat) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
@@ -69,6 +104,7 @@ impl Gpu {
     fn bind(&mut self, device: &wgpu::Device) {
         let cam = self.cam.create_view(&Default::default());
         let bg = self.bg.create_view(&Default::default());
+        let shape = self.shape.create_view(&Default::default());
         let make = |ubuf: &wgpu::Buffer| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("bolha"),
@@ -78,6 +114,7 @@ impl Gpu {
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg) },
+                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&shape) },
                 ],
             })
         };
@@ -125,6 +162,16 @@ impl Gpu {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("bolha"), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
@@ -140,6 +187,7 @@ impl Gpu {
         let scene_ubuf = uniforms("bolha scene uniforms");
         let cam = texture(device, "bolha camera", CAM_W, CAM_H);
         let bg = texture(device, "bolha background", 1, 1);
+        let shape = texture_fmt(device, "bolha shape", 1, 1, wgpu::TextureFormat::R16Float);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bolha"),
             address_mode_u: wgpu::AddressMode::MirrorRepeat,
@@ -157,11 +205,14 @@ impl Gpu {
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam.create_view(&Default::default())) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg.create_view(&Default::default())) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&shape.create_view(&Default::default())) },
             ],
         });
         let mut gpu = Gpu {
             key, layout, bgl, module, pipelines: HashMap::new(), ubuf, scene_ubuf, scene_group: group.clone(),
-            cam, sampler, bg, bg_size: [1, 1], bg_gen: 0, group, frame_gen: 0,
+            cam, sampler, bg, bg_size: [1, 1], bg_gen: 0,
+            shape, shape_size: [1, 1], shape_gen: 0, shape_depth: 0.3, has_shape: false,
+            group, frame_gen: 0,
         };
         gpu.bind(device);
         gpu
@@ -198,6 +249,9 @@ pub struct Gfx {
     sim: Sim,
     /// How much the camera shows in the chrome, eased in when the first frame arrives.
     cam_weight: f32,
+    /// How much of the shape shows right now: eases toward the setting, and back to round
+    /// before a new shape is swapped in.
+    shape_mix: f32,
 }
 
 impl Compositor<State> for Gfx {
@@ -256,6 +310,33 @@ impl Compositor<State> for Gfx {
         let target = if has_frame && cfg.reflect { 1.0 } else { 0.0 };
         self.cam_weight += (target - self.cam_weight) * (1.0 - (-dt * 2.0).exp());
 
+        // Shape: a new one is only swapped in once the old has melted back to round.
+        let pending = INPUT.with_borrow(|i| i.shape_gen != gpu.shape_gen);
+        if pending && self.shape_mix < 0.03 {
+            INPUT.with_borrow(|i| {
+                gpu.shape_gen = i.shape_gen;
+                gpu.has_shape = !i.shape.is_empty();
+                if gpu.has_shape {
+                    let [w, h] = i.shape_size;
+                    if gpu.shape_size != [w, h] {
+                        gpu.shape = texture_fmt(device, "bolha shape", w, h, wgpu::TextureFormat::R16Float);
+                        gpu.shape_size = [w, h];
+                        gpu.bind(device);
+                    }
+                    let bytes: Vec<u8> = i.shape.iter().flat_map(|v| f16_bits(*v).to_le_bytes()).collect();
+                    queue.write_texture(
+                        wgpu::TexelCopyTextureInfo { texture: &gpu.shape, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                        &bytes,
+                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 2), rows_per_image: None },
+                        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                    );
+                    gpu.shape_depth = i.shape_depth;
+                }
+            });
+        }
+        let shape_goal = if pending || !gpu.has_shape { 0.0 } else { cfg.shape_morph };
+        self.shape_mix += (shape_goal - self.shape_mix) * (1.0 - (-dt * 5.0).exp());
+
         // The stage slot, wherever Rune laid it out.
         let mut rect = [0.0, 0.0, size.0 as f32, size.1 as f32];
         for (n, i) in f.rt.instances.iter().enumerate() {
@@ -269,16 +350,24 @@ impl Compositor<State> for Gfx {
         let mid = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
         let to_px = |p: [f32; 2]| [mid[0] + p[0] * unit, mid[1] + p[1] * unit];
         let c = to_px(pose.center);
+        // With a shape showing, the round body's lobes shrink away: inside the circle they would
+        // fill the shape's gaps (and idle ones sit right in its middle, a bead in an O's hole).
+        let lobe_scale = 1.0 - if gpu.has_shape { self.shape_mix } else { 0.0 };
         let mut lobes = [[0.0; 4]; GPU_LOBES];
         for (i, l) in pose.lobes.iter().enumerate() {
             let p = to_px([l[0], l[1]]);
-            lobes[i] = [p[0], p[1], l[2] * unit, 0.0];
+            lobes[i] = [p[0], p[1], l[2] * unit * lobe_scale, 0.0];
         }
         let mut drops = [[0.0; 4]; MAX_DROPS];
         for (slot, d) in drops.iter_mut().zip(&pose.drops) {
             let p = to_px([d[0], d[1]]);
             *slot = [p[0], p[1], d[2] * unit, d[3] * unit];
         }
+        // The shape's box: its longer side a bit wider than the round bubble, in its aspect.
+        let long = 2.5 * pose.radius * unit * cfg.shape_scale;
+        let a = gpu.shape_size[0] as f32 / gpu.shape_size[1].max(1) as f32;
+        let bx = if a >= 1.0 { [long, long / a] } else { [long * a, long] };
+        let angle = (cfg.shape_angle + f.rt.t as f32 * cfg.shape_spin * 360.0).to_radians();
         let srgb = f.srgb_blend();
         let base = Uniforms {
             rect,
@@ -289,6 +378,8 @@ impl Compositor<State> for Gfx {
             phases: pose.phases,
             look: [cfg.hue, cfg.tint, cfg.iridescence, if has_bg { 1.0 } else { 0.0 }],
             bgp: [cfg.bg_bright, 0.0, 0.0, 0.0],
+            shape: [if gpu.has_shape { self.shape_mix } else { 0.0 }, bx[0], bx[1], gpu.shape_depth * long],
+            shape2: [angle, 0.0, 0.0, 0.0],
             lobes,
             drops,
         };

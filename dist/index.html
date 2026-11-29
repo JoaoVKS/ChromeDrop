@@ -81,6 +81,15 @@
   #nivel-som { height: 100%; width: 0; background: #8fb3ff; border-radius: 2px; transition: width .06s linear; }
   #batida-som { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .25s; flex: none; }
   #batida-som.on { background: #ffd36b; transition: none; }
+  .campo { font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+           border-radius: 10px; padding: 7px 10px; width: 100%; box-sizing: border-box; outline: none; -webkit-user-select: text; user-select: text; }
+  .campo:focus { border-color: rgba(150,180,255,.6); }
+  select.campo { width: auto; flex: 1; }
+  select.campo option { background: #1a1d27; }
+  #forma-texto { display: grid; gap: 6px; padding: 4px 0; }
+  #forma-texto[hidden], #forma-imagem[hidden], #forma-builtin[hidden] { display: none; }
+  .linha-dupla { display: flex; gap: 10px; align-items: center; }
+  #forma-builtin .botao[aria-pressed="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); }
 </style>
 </head>
 <body>
@@ -114,6 +123,31 @@
   <div data-slider="deform" data-label="Deformação pelas forças" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
   <div data-slider="bounce" data-label="Quique nas bordas" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
   <div data-check="wrap" data-label="Atravessar as bordas"></div>
+
+  <h2>Formato</h2>
+  <div class="opcoes" id="tipo-forma" role="radiogroup" aria-label="Formato da bolha">
+    <button class="opcao" data-value="circle">Círculo</button>
+    <button class="opcao" data-value="builtin">Forma</button>
+    <button class="opcao" data-value="text">Texto</button>
+    <button class="opcao" data-value="image">Imagem</button>
+  </div>
+  <div id="forma-builtin" class="botoes" hidden></div>
+  <div id="forma-texto" hidden>
+    <input id="texto-forma" class="campo" type="text" maxlength="24" placeholder="Digite um texto" autocomplete="off">
+    <div class="linha-dupla">
+      <select id="fonte-forma" class="campo" aria-label="Fonte"></select>
+      <label class="chave"><span>Negrito</span><input type="checkbox" id="negrito-forma"></label>
+    </div>
+  </div>
+  <div id="forma-imagem" hidden>
+    <div class="botoes"><button class="botao" id="btn-forma-arquivo">Escolher PNG ou SVG</button></div>
+    <input type="file" id="arquivo-forma" accept="image/*" hidden>
+  </div>
+  <p class="nota" id="nota-forma" hidden></p>
+  <div data-slider="shape_morph" data-label="Quanto da forma" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="shape_on"></div>
+  <div data-slider="shape_scale" data-label="Escala" data-min="0.4" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="shape_on"></div>
+  <div data-slider="shape_angle" data-label="Rotação" data-min="-180" data-max="180" data-step="1" data-fmt="deg" data-sub="shape_on"></div>
+  <div data-slider="shape_spin" data-label="Girar sozinha" data-min="-1" data-max="1" data-step="0.01" data-fmt="rps" data-sub="shape_on"></div>
 
   <h2>Gotas</h2>
   <div data-check="split_on" data-label="Clique divide a bolha mais próxima"></div>

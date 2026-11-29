@@ -3,6 +3,8 @@
 // browser and needs no hosting). Runs after camera.js has started the app.
 import { bolha_config, bolha_config_len, bolha_ui, bolha_gather, bolha_bg, bolha_bg_clear, bolha_frame, bolha_frame_clear, bolha_cam_size } from './app.js';
 import * as audio from './audio.js';
+import * as shapes from './shape.js';
+import { bolha_shape, bolha_shape_clear } from './app.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -14,7 +16,10 @@ const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointe
     'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine',
     'split_on', 'child_size', 'child_var', 'max_drops', 'fuse', 'conserve', 'child_life', 'child_follow',
     'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact', 'child_attract',
-    'grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
+    'grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation',
+    'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
+const SHAPE_KEYS = ['shape_kind', 'shape_name', 'shape_text', 'shape_font', 'shape_bold', 'shape_on',
+    'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
 // With "Filtros ligados" off, these go out as their neutral value.
 const FILTER_NEUTRAL = { grain: 0, aberration: 0, bloom: 0, vignette: 0, scanlines: 0, pixelate: 0, posterize: 0, saturation: 1 };
 const FILTER_KEYS = ['grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
@@ -33,6 +38,8 @@ const DEFAULTS = {
     child_attract_on: false, child_attract: 1,
     filters_on: true, grain: 0, aberration: 0, bloom: 0, bloom_threshold: 0.6, vignette: 0,
     scanlines: 0, pixelate: 0, posterize: 0, saturation: 1,
+    shape_kind: 'circle', shape_name: 'Coração', shape_text: 'OLÁ', shape_font: 'Pesada', shape_bold: true,
+    shape_on: false, shape_morph: 1, shape_scale: 1, shape_angle: 0, shape_spin: 0,
 };
 // Looks only touch the filters, so they combine with the behaviour presets above.
 const LOOKS = {
@@ -69,6 +76,7 @@ function send() {
     // A reaction switched off is sent as strength 0; filters switched off as their neutral value.
     bolha_config(new Float32Array(ORDER.map((k) => {
         if (!cfg.filters_on && k in FILTER_NEUTRAL) return FILTER_NEUTRAL[k];
+        if (k === 'shape_morph' && cfg.shape_kind === 'circle') return 0;
         return (k + '_on') in cfg && !cfg[k + '_on'] ? 0 : +cfg[k];
     })));
     audio.setOptions({ gain: cfg.audio_gain, sens: cfg.audio_sens });
@@ -84,6 +92,8 @@ const fmt = {
     '%': (v) => `${Math.round(v * 100)}%`,
     n: (v) => `${Math.round(v)}`,
     s: (v) => (+v === 0 ? 'nunca' : `${(+v).toFixed(1)} s`),
+    deg: (v) => `${Math.round(v)}°`,
+    rps: (v) => (Math.abs(v) < 0.005 ? 'parada' : `${(+v).toFixed(2)} volta/s`),
 };
 
 // Build the controls from the data-* placeholders in index.html.
@@ -153,7 +163,7 @@ for (const [name, values] of Object.entries(PRESETS)) {
     b.className = 'botao';
     b.textContent = name;
     b.addEventListener('click', () => {
-        const look = Object.fromEntries(['filters_on', ...FILTER_KEYS].map((k) => [k, cfg[k]]));
+        const look = Object.fromEntries(['filters_on', ...FILTER_KEYS, ...SHAPE_KEYS].map((k) => [k, cfg[k]]));
         cfg = { ...DEFAULTS, ...values, ...kept(), ...look };
         applyAll();
         save();
@@ -177,6 +187,7 @@ $('#btn-padrao').addEventListener('click', () => {
     cfg = { ...DEFAULTS, ...kept() };
     applyAll();
     save();
+    buildShape();
 });
 
 // The HUD's "ativar câmera" button turns the switch on too; without a camera, reflect the background.
@@ -451,6 +462,102 @@ audio.on('frame', (level, beat) => {
     }
 });
 audio.on('state', (kind) => { if (kind === 'off') nivel.style.width = '0%'; });
+
+// ---- Shape -----------------------------------------------------------------------------------
+
+const tipoBtns = [...document.querySelectorAll('#tipo-forma .opcao')];
+const notaForma = $('#nota-forma');
+const textoForma = $('#texto-forma'), fonteForma = $('#fonte-forma'), negritoForma = $('#negrito-forma');
+for (const name of Object.keys(shapes.FONTS)) {
+    const o = document.createElement('option');
+    o.value = o.textContent = name;
+    fonteForma.append(o);
+}
+const builtinBtns = Object.keys(shapes.BUILTINS).map((name) => {
+    const b = document.createElement('button');
+    b.className = 'botao';
+    b.textContent = name;
+    b.addEventListener('click', () => { cfg.shape_name = name; shapeChanged(); });
+    $('#forma-builtin').append(b);
+    return b;
+});
+
+function note(text) {
+    notaForma.hidden = !text;
+    notaForma.textContent = text || '';
+}
+function showShapeUi() {
+    for (const b of tipoBtns) {
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(b.dataset.value === cfg.shape_kind));
+    }
+    $('#forma-builtin').hidden = cfg.shape_kind !== 'builtin';
+    $('#forma-texto').hidden = cfg.shape_kind !== 'text';
+    $('#forma-imagem').hidden = cfg.shape_kind !== 'image';
+    for (const b of builtinBtns) b.setAttribute('aria-pressed', String(b.textContent === cfg.shape_name));
+    if (document.activeElement !== textoForma) textoForma.value = cfg.shape_text;
+    fonteForma.value = cfg.shape_font;
+    negritoForma.checked = !!cfg.shape_bold;
+}
+
+// Builds the field for the current choice and hands it to the app. Slow steps (fonts, images)
+// can overlap, so only the latest request gets to land.
+let shapeTicket = 0;
+async function buildShape() {
+    const ticket = ++shapeTicket;
+    cfg.shape_on = cfg.shape_kind !== 'circle';
+    showShapeUi();
+    refreshSubs();
+    send();
+    try {
+        let f = null;
+        if (cfg.shape_kind === 'builtin') {
+            f = shapes.fromBuiltin(cfg.shape_name);
+        } else if (cfg.shape_kind === 'text') {
+            if (!cfg.shape_text.trim()) { note('Digite um texto.'); bolha_shape_clear(); return; }
+            f = await shapes.fromText(cfg.shape_text.trim(), cfg.shape_font, cfg.shape_bold);
+        } else if (cfg.shape_kind === 'image') {
+            const blob = await dbGet('forma').catch(() => null);
+            if (!blob) { note('Escolha uma imagem. PNG com transparência ou SVG dão o melhor contorno.'); bolha_shape_clear(); return; }
+            f = await shapes.fromImage(blob);
+        }
+        if (ticket !== shapeTicket) return;
+        if (f) bolha_shape(f.sdf, f.w, f.h, f.depth); else bolha_shape_clear();
+        note('');
+    } catch (err) {
+        if (ticket !== shapeTicket) return;
+        note((err && err.message) || 'Não deu para usar essa forma.');
+    }
+}
+let shapeTimer = 0;
+function shapeChanged(delay = 0) {
+    save();
+    clearTimeout(shapeTimer);
+    showShapeUi();
+    shapeTimer = setTimeout(buildShape, delay);
+}
+
+for (const b of tipoBtns) b.addEventListener('click', () => { cfg.shape_kind = b.dataset.value; shapeChanged(); });
+textoForma.addEventListener('input', () => { cfg.shape_text = textoForma.value; shapeChanged(350); });
+fonteForma.addEventListener('change', () => { cfg.shape_font = fonteForma.value; shapeChanged(); });
+negritoForma.addEventListener('change', () => { cfg.shape_bold = negritoForma.checked; shapeChanged(); });
+$('#btn-forma-arquivo').addEventListener('click', () => $('#arquivo-forma').click());
+$('#arquivo-forma').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+        await dbPut('forma', file);
+        navigator.storage?.persist?.().catch(() => {});
+    } catch {
+        note('Não deu para guardar essa imagem.');
+        return;
+    }
+    cfg.shape_kind = 'image';
+    shapeChanged();
+});
+
+buildShape();
 
 // Only the microphone comes back by itself after a reload; sharing the computer's sound or
 // unmuting the video needs a fresh click.

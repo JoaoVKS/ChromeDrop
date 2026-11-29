@@ -11,6 +11,8 @@ struct U {
     phases: vec4<f32>,
     look: vec4<f32>,      // chrome tint hue, tint amount, iridescence, background on
     bgp: vec4<f32>,       // background brightness
+    shape: vec4<f32>,     // how much shape shows (0..1), box width, box height, deepest inside (px)
+    shape2: vec4<f32>,    // rotation (radians)
     lobes: array<vec4<f32>, 8>, // xy device px, radius device px
     drops: array<vec4<f32>, 15>, // child drops: xy, radius, blend width (device px)
 };
@@ -19,6 +21,20 @@ struct U {
 @group(0) @binding(1) var cam: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var bgtex: texture_2d<f32>;
+@group(0) @binding(4) var shapetex: texture_2d<f32>;
+
+// Distance to the chosen shape (px), centred on the body and turned by shape2.x. Outside the
+// field's box, the distance to the box is added so it keeps growing.
+fn shape_sdf(d: vec2<f32>) -> f32 {
+    let cs = cos(u.shape2.x);
+    let sn = sin(u.shape2.x);
+    let q = vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y);
+    let bx = u.shape.yz;
+    let uv = q / bx + 0.5;
+    let cuv = clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0));
+    let inside = textureSampleLevel(shapetex, samp, cuv, 0.0).r * max(bx.x, bx.y);
+    return inside + length((uv - cuv) * bx);
+}
 
 struct VO { @builtin(position) pos: vec4<f32> };
 
@@ -40,7 +56,8 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
 // returns the radius of whichever blob a point mostly belongs to, so each one gets its own dome.
 fn field(p: vec2<f32>) -> vec2<f32> {
     var s = sdf(p);
-    var rad = u.body.z;
+    // A shape's dome follows its own thickness, so thin strokes and letters stay rounded.
+    var rad = mix(u.body.z, max(u.shape.w, 1.0), u.shape.x);
     for (var i = 0; i < 15; i++) {
         let d = u.drops[i];
         if (d.z > 0.5) {
@@ -58,7 +75,8 @@ fn sdf(p: vec2<f32>) -> f32 {
     let c = u.body.xy;
     let r = u.body.z;
     let d = p - c;
-    let a = atan2(d.y, d.x);
+    // (atan2(0, 0) is undefined on WebGL; never ask it.)
+    let a = atan2(d.y, d.x + 1e-4);
     let t = u.body.w;
     var w = 1.0;
     w += u.modes.x * cos(2.0 * a + u.phases.x);
@@ -70,7 +88,13 @@ fn sdf(p: vec2<f32>) -> f32 {
     let len = length(d);
     let fade = smoothstep(r * 0.2, r * 0.85, len);
     var s = len - r * (1.0 + (w - 1.0) * fade);
-    let k = r * 0.42;
+    // Melt toward the chosen shape; the wobble keeps rippling its outline.
+    if (u.shape.x > 0.001) {
+        let sh = shape_sdf(d) - r * (w - 1.0) * 0.6 * fade;
+        s = mix(s, sh, u.shape.x);
+    }
+    // A shape keeps its gaps (between letters, inside an O): the lobes blend in tighter.
+    let k = r * 0.42 * (1.0 - 0.8 * u.shape.x);
     for (var i = 0; i < 8; i++) {
         let l = u.lobes[i];
         if (l.z > 0.5) {

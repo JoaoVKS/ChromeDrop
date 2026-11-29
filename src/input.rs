@@ -41,6 +41,13 @@ pub struct Input {
     pub taps: Vec<[f32; 2]>,
     /// Bumped by the "juntar todas" button: every drop heads back to the main bubble.
     pub gather_gen: u64,
+    /// The main bubble's shape: a signed distance field (negative inside), in fractions of the
+    /// field's longer side, `shape_size` texels; empty for a plain circle. `shape_depth` is the
+    /// deepest point inside (same units), so thin shapes still get a full dome.
+    pub shape: Vec<f32>,
+    pub shape_size: [u32; 2],
+    pub shape_depth: f32,
+    pub shape_gen: u64,
 }
 
 pub const AUDIO_LEN: usize = 7;
@@ -122,9 +129,16 @@ pub struct Config {
     pub pixelate: f32,
     pub posterize: f32,
     pub saturation: f32,
+    /// How much of the chosen shape shows (0 round, 1 fully the shape).
+    pub shape_morph: f32,
+    /// Shape size relative to the round bubble.
+    pub shape_scale: f32,
+    /// Rotation in degrees, and turns per second on its own.
+    pub shape_angle: f32,
+    pub shape_spin: f32,
 }
 
-pub const CONFIG_LEN: usize = 47;
+pub const CONFIG_LEN: usize = 51;
 
 impl Config {
     /// Any filter doing something? If not, the bubble is drawn straight to the screen.
@@ -185,6 +199,10 @@ impl Default for Config {
             pixelate: 0.0,
             posterize: 0.0,
             saturation: 1.0,
+            shape_morph: 0.0,
+            shape_scale: 1.0,
+            shape_angle: 0.0,
+            shape_spin: 0.0,
         }
     }
 }
@@ -243,6 +261,10 @@ impl Config {
             pixelate: v[44].clamp(0.0, 1.0),
             posterize: v[45].clamp(0.0, 1.0),
             saturation: v[46].clamp(0.0, 2.0),
+            shape_morph: v[47].clamp(0.0, 1.0),
+            shape_scale: v[48].clamp(0.3, 3.0),
+            shape_angle: v[49].clamp(-360.0, 360.0),
+            shape_spin: v[50].clamp(-2.0, 2.0),
         })
     }
 }
@@ -341,6 +363,27 @@ pub fn beat(strength: f32) {
     INPUT.with_borrow_mut(|i| {
         i.beat_gen += 1;
         i.beat = strength.clamp(0.0, 1.0);
+    });
+}
+
+pub fn set_shape(sdf: &[f32], w: u32, h: u32, depth: f32) {
+    if w == 0 || h == 0 || w > 2048 || h > 2048 || sdf.len() != (w * h) as usize || !depth.is_finite() {
+        return;
+    }
+    INPUT.with_borrow_mut(|i| {
+        i.shape.clear();
+        i.shape.extend(sdf.iter().map(|v| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 1.0 }));
+        i.shape_size = [w, h];
+        i.shape_depth = depth.clamp(0.001, 1.0);
+        i.shape_gen += 1;
+    });
+}
+
+pub fn clear_shape() {
+    INPUT.with_borrow_mut(|i| {
+        i.shape.clear();
+        i.shape_size = [0, 0];
+        i.shape_gen += 1;
     });
 }
 

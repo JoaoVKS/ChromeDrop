@@ -23,6 +23,10 @@ Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. 
   encostar (ou colidem como bolinhas de gude), podem conservar o volume, voltar para a mãe depois
   de um tempo, e reações bruscas (batidas, movimentos fortes, pancadas na parede) podem soltar
   gotas sozinhas. "Juntar todas" chama todas de volta.
+- Formatos para a bolha principal: formas prontas (coração, estrela, gota, lua, raio, flor, gato,
+  sorriso, nota, losango, mais, anel), texto com fonte escolhida, ou uma imagem sua (PNG/SVG pelo
+  contorno transparente; fotos sem transparência são separadas pelo brilho). A forma é "inflada"
+  como um balão cromado, pode ser misturada com o círculo, escalada, girada e girar sozinha.
 - Filtros: bloom, aberração cromática, granulado, vinheta, saturação, linhas de TV, pixelado e
   pôster, com visuais prontos (Cinema, Sonho, Fliperama, Filme antigo). Com todos zerados a bolha
   é desenhada direto, sem custo extra.
@@ -54,6 +58,7 @@ Use Chrome ou Edge atualizados (WebGPU).
 | `src/sim.rs` | O corpo em molas: acha os picos de movimento, liga cada pico a um lóbulo, inclina o centro e faz os modos vibrarem com movimentos repentinos |
 | `src/input.rs` | Ponte entre a página e o app (grade de movimento e quadro da câmera) |
 | `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque, ponteiro e acelerômetro |
+| `web/shape.js` | Formas: desenha a forma, texto ou imagem num canvas, tira o campo de distância (Felzenszwalb) e "infla" o interior (Poisson) para o domo cromado |
 | `web/audio.js` | Fontes de som, análise (graves, médios, agudos com nível automático) e detecção de batidas |
 | `web/ui.js` | Botões, painel de configurações (envia a lista para `input::Config`) e o fundo salvo no IndexedDB |
 
@@ -89,6 +94,7 @@ copy web\index.html dist\
 copy web\camera.js dist\
 copy web\ui.js dist\
 copy web\audio.js dist\
+copy web\shape.js dist\
 ```
 
 As fontes `Inter-*.ttf` que estão em `dist/` vêm de `crates/rune/assets/web/` no repositório do

@@ -182,6 +182,19 @@ mod web {
         super::input::tap(x, y);
     }
 
+    /// The main bubble's shape as a signed distance field (`w` × `h`, negative inside, in
+    /// fractions of the longer side) and its deepest inside point.
+    #[wasm_bindgen]
+    pub fn bolha_shape(sdf: &[f32], w: u32, h: u32, depth: f32) {
+        super::input::set_shape(sdf, w, h, depth);
+    }
+
+    /// Back to a plain round bubble.
+    #[wasm_bindgen]
+    pub fn bolha_shape_clear() {
+        super::input::clear_shape();
+    }
+
     /// Calls every drop back to the main bubble.
     #[wasm_bindgen]
     pub fn bolha_gather() {
