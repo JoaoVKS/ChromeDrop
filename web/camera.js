@@ -204,7 +204,7 @@ async function startCamera() {
         setMode('camera');
         if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(loop);
     } catch (err) {
-        console.warn('Bolha: sem câmera, usando o mouse.', err);
+        console.warn('Bolha: no camera, using the mouse.', err);
         setMode('mouse');
     }
 }

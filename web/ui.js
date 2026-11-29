@@ -20,7 +20,7 @@ const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointe
     'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
 const SHAPE_KEYS = ['shape_kind', 'shape_name', 'shape_text', 'shape_font', 'shape_bold', 'shape_on',
     'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
-// With "Filtros ligados" off, these go out as their neutral value.
+// With "Filters on" off, these go out as their neutral value.
 const FILTER_NEUTRAL = { grain: 0, aberration: 0, bloom: 0, vignette: 0, scanlines: 0, pixelate: 0, posterize: 0, saturation: 1 };
 const FILTER_KEYS = ['grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
 const DEFAULTS = {
@@ -38,39 +38,48 @@ const DEFAULTS = {
     child_attract_on: false, child_attract: 1,
     filters_on: true, grain: 0, aberration: 0, bloom: 0, bloom_threshold: 0.6, vignette: 0,
     scanlines: 0, pixelate: 0, posterize: 0, saturation: 1,
-    shape_kind: 'circle', shape_name: 'Coração', shape_text: 'OLÁ', shape_font: 'Pesada', shape_bold: true,
+    shape_kind: 'circle', shape_name: 'Heart', shape_text: 'HELLO', shape_font: 'Heavy', shape_bold: true,
     shape_on: false, shape_morph: 1, shape_scale: 1, shape_angle: 0, shape_spin: 0,
 };
 // Looks only touch the filters, so they combine with the behaviour presets above.
 const LOOKS = {
-    'Sem filtro': {},
+    'No filter': {},
     'Cinema': { grain: 0.35, vignette: 0.55, bloom: 0.5, bloom_threshold: 0.55, aberration: 0.2, saturation: 0.85 },
-    'Sonho': { bloom: 1.4, bloom_threshold: 0.4, aberration: 0.3, saturation: 1.25, vignette: 0.3 },
-    'Fliperama': { scanlines: 0.7, pixelate: 0.22, posterize: 0.35, aberration: 0.45, bloom: 0.7, bloom_threshold: 0.5, saturation: 1.3 },
-    'Filme antigo': { grain: 0.7, vignette: 0.8, saturation: 0.15, bloom: 0.4, bloom_threshold: 0.6 },
+    'Dream': { bloom: 1.4, bloom_threshold: 0.4, aberration: 0.3, saturation: 1.25, vignette: 0.3 },
+    'Arcade': { scanlines: 0.7, pixelate: 0.22, posterize: 0.35, aberration: 0.45, bloom: 0.7, bloom_threshold: 0.5, saturation: 1.3 },
+    'Old film': { grain: 0.7, vignette: 0.8, saturation: 0.15, bloom: 0.4, bloom_threshold: 0.6 },
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
 const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens', 'audio_beat_mode'];
 const kept = () => Object.fromEntries(KEEP.map((k) => [k, cfg[k]]));
 const PRESETS = {
-    'Mercúrio': {},
-    'Ouro': { tint: 0.85, hue: 0.9, iridescence: 0.6 },
-    'Gelatina': { jelly: 3, viscosity: 2.2, deform: 2.2, bounce: 0.6, tint: 0.55, hue: 0.42, iridescence: 2 },
-    'Bola de borracha': { viscosity: 0.35, bounce: 0.95, jelly: 1.6, deform: 0.6 },
-    'Sem atrito': { viscosity: 0.2, bounce: 0.85, wrap: true, deform: 1.4 },
-    'Fugitiva': { repel: true, pointer_g: 1.6, bounce: 0.6 },
-    'Ímã forte': { pointer_g: 3.5, deform: 2.6, viscosity: 0.8 },
-    'Chuva de gotas': { eject_on: true, eject_threshold: 0.25, eject_count: 3, child_life: 6, bounce: 0.6, max_drops: 16, child_var: 0.7 },
+    'Mercury': {},
+    'Gold': { tint: 0.85, hue: 0.9, iridescence: 0.6 },
+    'Jelly': { jelly: 3, viscosity: 2.2, deform: 2.2, bounce: 0.6, tint: 0.55, hue: 0.42, iridescence: 2 },
+    'Rubber ball': { viscosity: 0.35, bounce: 0.95, jelly: 1.6, deform: 0.6 },
+    'Frictionless': { viscosity: 0.2, bounce: 0.85, wrap: true, deform: 1.4 },
+    'Runaway': { repel: true, pointer_g: 1.6, bounce: 0.6 },
+    'Strong magnet': { pointer_g: 3.5, deform: 2.6, viscosity: 0.8 },
+    'Drop shower': { eject_on: true, eject_threshold: 0.25, eject_count: 3, child_life: 6, bounce: 0.6, max_drops: 16, child_var: 0.7 },
     // Beats spit drops that arc out and fall right back in.
-    'Batimento': { eject_on: true, eject_beat: true, eject_motion: false, eject_impact: false, eject_threshold: 0.3,
+    'Heartbeat': { eject_on: true, eject_beat: true, eject_motion: false, eject_impact: false, eject_threshold: 0.3,
         eject_count: 3, child_attract_on: true, child_attract: 1.2, child_var: 0.6, max_drops: 16 },
-    'Bolinhas de gude': { fuse: false, bounce: 0.85, child_size: 0.55, viscosity: 0.6, max_drops: 12 },
+    'Marbles': { fuse: false, bounce: 0.85, child_size: 0.55, viscosity: 0.6, max_drops: 12 },
 };
 
-if (bolha_config_len() !== ORDER.length) console.warn('Bolha: a lista de configurações não bate com o app.');
+if (bolha_config_len() !== ORDER.length) console.warn('Bolha: the settings list does not match the app.');
 
 let cfg = { ...DEFAULTS };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('bolha.config') || '{}')); } catch {}
+// Settings saved before the English names: map the old shape and font names over.
+const OLD_NAMES = {
+    'Coração': 'Heart', 'Estrela': 'Star', 'Gota': 'Drop', 'Lua': 'Moon', 'Raio': 'Bolt', 'Flor': 'Flower',
+    'Gato': 'Cat', 'Sorriso': 'Smile', 'Nota': 'Note', 'Losango': 'Diamond', 'Mais': 'Plus', 'Anel': 'Ring',
+    'Sem serifa': 'Sans serif', 'Serifa': 'Serif', 'Pesada': 'Heavy', 'Máquina': 'Typewriter',
+    'Manuscrita': 'Handwritten', 'Divertida': 'Playful',
+};
+if (!(cfg.shape_name in shapes.BUILTINS)) cfg.shape_name = OLD_NAMES[cfg.shape_name] || DEFAULTS.shape_name;
+if (!(cfg.shape_font in shapes.FONTS)) cfg.shape_font = OLD_NAMES[cfg.shape_font] || DEFAULTS.shape_font;
 
 function send() {
     // A reaction switched off is sent as strength 0; filters switched off as their neutral value.
@@ -91,9 +100,9 @@ const fmt = {
     x: (v) => `${(+v).toFixed(2)}×`,
     '%': (v) => `${Math.round(v * 100)}%`,
     n: (v) => `${Math.round(v)}`,
-    s: (v) => (+v === 0 ? 'nunca' : `${(+v).toFixed(1)} s`),
+    s: (v) => (+v === 0 ? 'never' : `${(+v).toFixed(1)} s`),
     deg: (v) => `${Math.round(v)}°`,
-    rps: (v) => (Math.abs(v) < 0.005 ? 'parada' : `${(+v).toFixed(2)} volta/s`),
+    rps: (v) => (Math.abs(v) < 0.005 ? 'stopped' : `${(+v).toFixed(2)} rev/s`),
 };
 
 // Build the controls from the data-* placeholders in index.html.
@@ -190,7 +199,7 @@ $('#btn-padrao').addEventListener('click', () => {
     buildShape();
 });
 
-// The HUD's "ativar câmera" button turns the switch on too; without a camera, reflect the background.
+// The HUD's "enable camera" button turns the switch on too; without a camera, reflect the background.
 addEventListener('bolha-camera', (e) => {
     if (e.detail === 'camera' && !cfg.camera) {
         cfg.camera = true;
@@ -206,7 +215,7 @@ notaSensor.hidden = false;
 addEventListener('devicemotion', (e) => {
     if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) notaSensor.hidden = true;
 }, { once: false, passive: true });
-if (typeof DeviceMotionEvent !== 'undefined' && 'ontouchstart' in window) notaSensor.textContent = 'Toque na tela uma vez para liberar o sensor.';
+if (typeof DeviceMotionEvent !== 'undefined' && 'ontouchstart' in window) notaSensor.textContent = 'Tap the screen once to enable the sensor.';
 
 applyAll();
 
@@ -249,7 +258,7 @@ function fsIcon() {
     btnTela.querySelector('path').setAttribute('d', on
         ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
         : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
-    btnTela.title = on ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+    btnTela.title = on ? 'Exit full screen (F)' : 'Full screen (F)';
 }
 document.addEventListener('fullscreenchange', fsIcon);
 document.addEventListener('webkitfullscreenchange', fsIcon);
@@ -375,7 +384,7 @@ async function showMedia(blob) {
     }
     pushBg();
     $('#btn-remover').hidden = false;
-    $('#nota-fundo').textContent = isVideo ? 'Vídeo guardado só neste navegador.' : 'Foto guardada só neste navegador.';
+    $('#nota-fundo').textContent = isVideo ? 'Video stored only in this browser.' : 'Photo stored only in this browser.';
 }
 function clearMedia(forget = true) {
     if (audio.current() === 'video') audio.stop();
@@ -388,7 +397,7 @@ function clearMedia(forget = true) {
     if (forget) {
         dbDel('fundo').catch(() => {});
         $('#btn-remover').hidden = true;
-        $('#nota-fundo').textContent = 'Uma foto ou vídeo seu, guardado só neste navegador.';
+        $('#nota-fundo').textContent = 'A photo or video of yours, stored only in this browser.';
     }
 }
 
@@ -403,8 +412,8 @@ $('#arquivo').addEventListener('change', async (e) => {
         navigator.storage?.persist?.().catch(() => {});
         await dbPut('fundo', file);
     } catch (err) {
-        console.warn('Bolha: não deu para usar esse arquivo.', err);
-        $('#nota-fundo').textContent = 'Não deu para abrir esse arquivo (ou ele é grande demais para guardar).';
+        console.warn('Bolha: could not use that file.', err);
+        $('#nota-fundo').textContent = 'Could not open that file (or it is too large to store).';
     }
 });
 $('#btn-remover').addEventListener('click', () => clearMedia(true));
@@ -416,17 +425,17 @@ addEventListener('resize', () => {
 });
 
 // Bring back the saved background, if any.
-dbGet('fundo').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: fundo salvo indisponível.', err));
+dbGet('fundo').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: saved background unavailable.', err));
 
 // ---- Sound -----------------------------------------------------------------------------------
 
 const fonteBtns = [...document.querySelectorAll('#fonte-som .opcao')];
 const notaSom = $('#nota-som');
 const SOURCE_NOTE = {
-    off: 'Escolha de onde vem o som.',
-    mic: 'Ouvindo o microfone.',
-    system: 'Ouvindo o som compartilhado. Para parar, escolha Desligado.',
-    video: 'Ouvindo o vídeo de fundo (com som).',
+    off: 'Choose where the sound comes from.',
+    mic: 'Listening to the microphone.',
+    system: 'Listening to the shared sound. To stop, choose Off.',
+    video: 'Listening to the background video (with sound).',
 };
 if (!audio.canSystem) fonteBtns.find((b) => b.dataset.value === 'system').hidden = true;
 if (!audio.canMic) fonteBtns.find((b) => b.dataset.value === 'mic').hidden = true;
@@ -445,7 +454,7 @@ async function chooseSource(kind) {
         save();
         return showSource('off');
     }
-    notaSom.textContent = kind === 'system' ? 'Escolha uma aba ou a tela e marque "Compartilhar áudio"…' : 'Pedindo acesso…';
+    notaSom.textContent = kind === 'system' ? 'Pick a tab or the screen and tick "Share audio"…' : 'Asking for access…';
     try {
         await audio.start(kind, () => media);
         cfg.audio_source = kind;
@@ -454,12 +463,12 @@ async function chooseSource(kind) {
         const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
         cfg.audio_source = 'off';
         save();
-        showSource('off', denied ? 'Acesso negado pelo navegador.' : (err && err.message) || 'Não deu para usar essa fonte.');
+        showSource('off', denied ? 'Access denied by the browser.' : (err && err.message) || 'Could not use that source.');
     }
 }
 for (const b of fonteBtns) b.addEventListener('click', () => chooseSource(b.dataset.value));
 audio.on('state', (kind) => {
-    showSource(kind, kind === 'off' && cfg.audio_source !== 'off' ? 'O som parou.' : undefined);
+    showSource(kind, kind === 'off' && cfg.audio_source !== 'off' ? 'The sound stopped.' : undefined);
     if (kind === 'off' && cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }
 });
 
@@ -489,10 +498,10 @@ let lastTempo = '';
 function tempoText(bpm = 0, locked = false) {
     let t;
     if (audio.current() === 'off') t = cfg.audio_beat_mode === 'grid'
-        ? 'Segue o tempo da música: ignora sons fora da batida e completa as que faltarem.'
-        : 'Pulsa em cada pancada forte do grave, mesmo fora do tempo.';
-    else if (locked && bpm) t = `${Math.round(bpm)} BPM${cfg.audio_beat_mode === 'grid' ? ', seguindo o tempo' : ''}`;
-    else t = cfg.audio_beat_mode === 'grid' ? 'Procurando o tempo… (enquanto isso, segue cada pancada)' : 'Ouvindo…';
+        ? 'Follows the song\'s tempo: ignores off-beat sounds and fills in missing beats.'
+        : 'Pulses on every strong bass hit, even off the tempo.';
+    else if (locked && bpm) t = `${Math.round(bpm)} BPM${cfg.audio_beat_mode === 'grid' ? ', following the tempo' : ''}`;
+    else t = cfg.audio_beat_mode === 'grid' ? 'Finding the tempo… (following every hit meanwhile)' : 'Listening…';
     if (t !== lastTempo) { tempoSom.textContent = t; lastTempo = t; }
 }
 for (const b of modoBtns) b.addEventListener('click', () => { cfg.audio_beat_mode = b.dataset.value; showBeatMode(); send(); save(); tempoText(); });
@@ -552,11 +561,11 @@ async function buildShape() {
         if (cfg.shape_kind === 'builtin') {
             f = shapes.fromBuiltin(cfg.shape_name);
         } else if (cfg.shape_kind === 'text') {
-            if (!cfg.shape_text.trim()) { note('Digite um texto.'); bolha_shape_clear(); return; }
+            if (!cfg.shape_text.trim()) { note('Type some text.'); bolha_shape_clear(); return; }
             f = await shapes.fromText(cfg.shape_text.trim(), cfg.shape_font, cfg.shape_bold);
         } else if (cfg.shape_kind === 'image') {
             const blob = await dbGet('forma').catch(() => null);
-            if (!blob) { note('Escolha uma imagem. PNG com transparência ou SVG dão o melhor contorno.'); bolha_shape_clear(); return; }
+            if (!blob) { note('Choose an image. A PNG with transparency or an SVG gives the best outline.'); bolha_shape_clear(); return; }
             f = await shapes.fromImage(blob);
         }
         if (ticket !== shapeTicket) return;
@@ -564,7 +573,7 @@ async function buildShape() {
         note('');
     } catch (err) {
         if (ticket !== shapeTicket) return;
-        note((err && err.message) || 'Não deu para usar essa forma.');
+        note((err && err.message) || 'Could not use that shape.');
     }
 }
 let shapeTimer = 0;
@@ -588,7 +597,7 @@ $('#arquivo-forma').addEventListener('change', async (e) => {
         await dbPut('forma', file);
         navigator.storage?.persist?.().catch(() => {});
     } catch {
-        note('Não deu para guardar essa imagem.');
+        note('Could not store that image.');
         return;
     }
     cfg.shape_kind = 'image';

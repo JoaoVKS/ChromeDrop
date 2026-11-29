@@ -16,7 +16,7 @@ pub struct State {
     /// Movement, 0..1, quantised so the HUD only rebuilds when it visibly changes.
     energy: f32,
     source: u8,
-    /// The page's "esconder interface" button.
+    /// The page's "hide interface" button.
     hidden: bool,
 }
 
@@ -26,9 +26,9 @@ fn ink() -> Color {
 
 fn status(s: &State) -> (&'static str, &'static str) {
     match s.source {
-        1 => ("câmera ativa", "mexa as mãos na frente da câmera"),
-        2 => ("sem câmera", "mova o mouse ou toque na tela"),
-        _ => ("aguardando câmera", "permita o acesso à câmera no navegador"),
+        1 => ("camera on", "move your hands in front of the camera"),
+        2 => ("no camera", "move the mouse or touch the screen"),
+        _ => ("waiting for camera", "allow camera access in the browser"),
     }
 }
 
@@ -43,24 +43,24 @@ fn hud(s: &State) -> El {
             .child(text(hint).font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.5))))
         .child(el().grow(1.0))
         .child(col().gap(6.0)
-            .child(text("movimento").font(TextStyle::new(11.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.45)))
+            .child(text("motion").font(TextStyle::new(11.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.45)))
             .child(el().key("meter").size(meter_w, 4.0).radius(2.0).fill(oklcha(1.0, 0.0, 0.0, 0.12))
                 .child(el().key("level").size(meter_w * s.energy.clamp(0.0, 1.0), 4.0).radius(2.0).fill(ink())
                     .motion(rune::Spring::new(0.25, 0.0)))));
     if s.source != 1 {
         bottom = bottom.child(
-            el().key("cam").role("button").label("Ativar câmera").focusable(true)
+            el().key("cam").role("button").label("Enable camera").focusable(true)
                 .px(14.0).py(8.0).radius(999.0)
                 .fill(oklcha(1.0, 0.0, 0.0, 0.1)).hover_fill(oklcha(1.0, 0.0, 0.0, 0.18))
                 .border(1.0, oklcha(1.0, 0.0, 0.0, 0.14))
                 .on_press(|_: &mut State| start_camera())
-                .child(text("ativar câmera").font(TextStyle::new(13.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.9))),
+                .child(text("enable camera").font(TextStyle::new(13.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.9))),
         );
     }
     col().key("hud").w_full().h_full().padding(28.0)
         .child(col().gap(4.0)
             .child(text("BOLHA").font(TextStyle::new(15.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.92)))
-            .child(text("cromo líquido · rune + webgpu").font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.45))))
+            .child(text("liquid chrome · rune + webgpu").font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.45))))
         .child(el().grow(1.0))
         .child(bottom)
 }

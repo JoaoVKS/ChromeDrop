@@ -48,18 +48,18 @@ export async function start(which, getMedia) {
     stop(false);
     const c = context();
     if (which === 'mic') {
-        if (!canMic) throw new Error('Este navegador não dá acesso ao microfone.');
+        if (!canMic) throw new Error('This browser does not give access to the microphone.');
         stream = await navigator.mediaDevices.getUserMedia({ audio: RAW, video: false });
         input = c.createMediaStreamSource(stream);
     } else if (which === 'system') {
-        if (!canSystem) throw new Error('Capturar o som do computador só funciona no Chrome ou Edge do computador.');
+        if (!canSystem) throw new Error('Capturing the computer\'s sound only works in desktop Chrome or Edge.');
         stream = await navigator.mediaDevices.getDisplayMedia({
             video: true, audio: RAW, systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include',
         });
         if (!stream.getAudioTracks().length) {
             stream.getTracks().forEach((t) => t.stop());
             stream = null;
-            throw new Error('Nenhum som veio junto. Escolha uma aba ou a tela inteira e marque "Compartilhar áudio".');
+            throw new Error('No sound came with it. Pick a tab or the whole screen and tick "Share audio".');
         }
         // Only the sound matters; the picture is dropped right away.
         stream.getVideoTracks().forEach((t) => t.stop());
@@ -67,7 +67,7 @@ export async function start(which, getMedia) {
         input = c.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
     } else if (which === 'video') {
         const m = getMedia && getMedia();
-        if (!m || m.tagName !== 'VIDEO') throw new Error('Escolha um vídeo de fundo primeiro (na seção Fundo).');
+        if (!m || m.tagName !== 'VIDEO') throw new Error('Choose a background video first (in Visual → Background).');
         let node = mediaNodes.get(m);
         if (!node) {
             node = c.createMediaElementSource(m);
@@ -115,7 +115,7 @@ async function startBeats(c, src) {
         };
         src.connect(beatNode);
     } catch (err) {
-        console.warn('Bolha: detector de batidas no worklet indisponível; usando o simples.', err);
+        console.warn('Bolha: worklet beat detector unavailable; using the simple one.', err);
         beatNode = null;
     }
 }

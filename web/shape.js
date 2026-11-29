@@ -13,40 +13,40 @@ function poly(ctx, pts) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.l
 function cut(ctx, fn) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; fn(); ctx.restore(); }
 
 export const BUILTINS = {
-    'Coração': (c) => c.fill(new Path2D('M50 90 C22 68 4 50 4 31 C4 15 16 5 30 5 C40 5 46 11 50 18 C54 11 60 5 70 5 C84 5 96 15 96 31 C96 50 78 68 50 90 Z')),
-    'Estrela': (c) => poly(c, Array.from({ length: 10 }, (_, i) => {
+    'Heart': (c) => c.fill(new Path2D('M50 90 C22 68 4 50 4 31 C4 15 16 5 30 5 C40 5 46 11 50 18 C54 11 60 5 70 5 C84 5 96 15 96 31 C96 50 78 68 50 90 Z')),
+    'Star': (c) => poly(c, Array.from({ length: 10 }, (_, i) => {
         const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 21 : 50;
         return [50 + Math.cos(a) * r, 54 + Math.sin(a) * r];
     })),
-    'Gota': (c) => c.fill(new Path2D('M50 3 C50 3 84 44 84 64 C84 84 68 96 50 96 C32 96 16 84 16 64 C16 44 50 3 50 3 Z')),
-    'Lua': (c) => { circle(c, 46, 50, 45); cut(c, () => circle(c, 66, 38, 38)); },
-    'Raio': (c) => poly(c, [[60, 2], [16, 56], [44, 56], [34, 98], [84, 38], [55, 38], [66, 2]]),
-    'Flor': (c) => { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; circle(c, 50 + Math.cos(a) * 27, 50 + Math.sin(a) * 27, 20); } circle(c, 50, 50, 22); },
-    'Gato': (c) => { circle(c, 50, 58, 37); poly(c, [[17, 46], [22, 6], [47, 26]]); poly(c, [[83, 46], [78, 6], [53, 26]]); },
-    'Sorriso': (c) => {
+    'Drop': (c) => c.fill(new Path2D('M50 3 C50 3 84 44 84 64 C84 84 68 96 50 96 C32 96 16 84 16 64 C16 44 50 3 50 3 Z')),
+    'Moon': (c) => { circle(c, 46, 50, 45); cut(c, () => circle(c, 66, 38, 38)); },
+    'Bolt': (c) => poly(c, [[60, 2], [16, 56], [44, 56], [34, 98], [84, 38], [55, 38], [66, 2]]),
+    'Flower': (c) => { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; circle(c, 50 + Math.cos(a) * 27, 50 + Math.sin(a) * 27, 20); } circle(c, 50, 50, 22); },
+    'Cat': (c) => { circle(c, 50, 58, 37); poly(c, [[17, 46], [22, 6], [47, 26]]); poly(c, [[83, 46], [78, 6], [53, 26]]); },
+    'Smile': (c) => {
         circle(c, 50, 50, 47);
         cut(c, () => {
             circle(c, 34, 38, 7.5); circle(c, 66, 38, 7.5);
             c.lineWidth = 8.5; c.lineCap = 'round'; c.beginPath(); c.arc(50, 50, 26, 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
         });
     },
-    'Nota': (c) => {
+    'Note': (c) => {
         c.save(); c.translate(36, 78); c.rotate(-0.4); c.beginPath(); c.ellipse(0, 0, 18, 13, 0, 0, Math.PI * 2); c.fill(); c.restore();
         c.fillRect(46, 10, 8, 68);
         c.fill(new Path2D('M46 6 C60 14 82 20 80 46 C76 34 66 30 54 30 L54 10 Z'));
     },
-    'Losango': (c) => poly(c, [[50, 2], [92, 50], [50, 98], [8, 50]]),
-    'Mais': (c) => { c.fill(new Path2D('M38 8 h24 v30 h30 v24 h-30 v30 h-24 v-30 h-30 v-24 h30 Z')); },
-    'Anel': (c) => { circle(c, 50, 50, 46); cut(c, () => circle(c, 50, 50, 24)); },
+    'Diamond': (c) => poly(c, [[50, 2], [92, 50], [50, 98], [8, 50]]),
+    'Plus': (c) => { c.fill(new Path2D('M38 8 h24 v30 h30 v24 h-30 v30 h-24 v-30 h-30 v-24 h30 Z')); },
+    'Ring': (c) => { circle(c, 50, 50, 46); cut(c, () => circle(c, 50, 50, 24)); },
 };
 
 export const FONTS = {
-    'Sem serifa': 'system-ui, "Segoe UI", Roboto, sans-serif',
-    'Serifa': 'Georgia, "Times New Roman", serif',
-    'Pesada': 'Impact, "Arial Black", sans-serif',
-    'Máquina': '"Courier New", monospace',
-    'Manuscrita': '"Brush Script MT", "Segoe Script", cursive',
-    'Divertida': '"Comic Sans MS", "Chalkboard SE", cursive',
+    'Sans serif': 'system-ui, "Segoe UI", Roboto, sans-serif',
+    'Serif': 'Georgia, "Times New Roman", serif',
+    'Heavy': 'Impact, "Arial Black", sans-serif',
+    'Typewriter': '"Courier New", monospace',
+    'Handwritten': '"Brush Script MT", "Segoe Script", cursive',
+    'Playful': '"Comic Sans MS", "Chalkboard SE", cursive',
 };
 
 // ---- Canvas → mask → field -----------------------------------------------------------------
@@ -202,7 +202,7 @@ function field(inside, w, h) {
     const n = w * h, INF = 1e20;
     let any = false;
     for (let i = 0; i < n; i++) if (inside[i]) { any = true; break; }
-    if (!any) throw new Error('Não encontrei nenhuma forma nessa imagem.');
+    if (!any) throw new Error('Could not find any shape in that image.');
     const toIn = new Float64Array(n), toOut = new Float64Array(n);
     for (let i = 0; i < n; i++) { toIn[i] = inside[i] ? 0 : INF; toOut[i] = inside[i] ? INF : 0; }
     edt(toIn, w, h);
@@ -240,7 +240,7 @@ function finish(ctx, w, h, luma = false, rect = null) {
 
 export function fromBuiltin(name) {
     const draw = BUILTINS[name];
-    if (!draw) throw new Error('Forma desconhecida.');
+    if (!draw) throw new Error('Unknown shape.');
     const { ctx, w, h, box } = sheet(1);
     ctx.fillStyle = ctx.strokeStyle = '#fff';
     ctx.translate(box.x, box.y);
