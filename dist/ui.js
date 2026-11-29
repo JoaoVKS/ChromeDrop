@@ -13,7 +13,11 @@ const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointe
     'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright',
     'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine',
     'split_on', 'child_size', 'child_var', 'max_drops', 'fuse', 'conserve', 'child_life', 'child_follow',
-    'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact', 'child_attract'];
+    'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact', 'child_attract',
+    'grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
+// With "Filtros ligados" off, these go out as their neutral value.
+const FILTER_NEUTRAL = { grain: 0, aberration: 0, bloom: 0, vignette: 0, scanlines: 0, pixelate: 0, posterize: 0, saturation: 1 };
+const FILTER_KEYS = ['grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
 const DEFAULTS = {
     size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
     pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
@@ -27,6 +31,16 @@ const DEFAULTS = {
     child_life: 0, child_follow: true,
     eject_on: false, eject_threshold: 0.5, eject_count: 2, eject_beat: true, eject_motion: true, eject_impact: true,
     child_attract_on: false, child_attract: 1,
+    filters_on: true, grain: 0, aberration: 0, bloom: 0, bloom_threshold: 0.6, vignette: 0,
+    scanlines: 0, pixelate: 0, posterize: 0, saturation: 1,
+};
+// Looks only touch the filters, so they combine with the behaviour presets above.
+const LOOKS = {
+    'Sem filtro': {},
+    'Cinema': { grain: 0.35, vignette: 0.55, bloom: 0.5, bloom_threshold: 0.55, aberration: 0.2, saturation: 0.85 },
+    'Sonho': { bloom: 1.4, bloom_threshold: 0.4, aberration: 0.3, saturation: 1.25, vignette: 0.3 },
+    'Fliperama': { scanlines: 0.7, pixelate: 0.22, posterize: 0.35, aberration: 0.45, bloom: 0.7, bloom_threshold: 0.5, saturation: 1.3 },
+    'Filme antigo': { grain: 0.7, vignette: 0.8, saturation: 0.15, bloom: 0.4, bloom_threshold: 0.6 },
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
 const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens'];
@@ -52,8 +66,11 @@ let cfg = { ...DEFAULTS };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('bolha.config') || '{}')); } catch {}
 
 function send() {
-    // A reaction switched off is sent as strength 0.
-    bolha_config(new Float32Array(ORDER.map((k) => (k in cfg && (k + '_on') in cfg && !cfg[k + '_on'] ? 0 : +cfg[k]))));
+    // A reaction switched off is sent as strength 0; filters switched off as their neutral value.
+    bolha_config(new Float32Array(ORDER.map((k) => {
+        if (!cfg.filters_on && k in FILTER_NEUTRAL) return FILTER_NEUTRAL[k];
+        return (k + '_on') in cfg && !cfg[k + '_on'] ? 0 : +cfg[k];
+    })));
     audio.setOptions({ gain: cfg.audio_gain, sens: cfg.audio_sens });
 }
 let saveTimer = 0;
@@ -136,11 +153,24 @@ for (const [name, values] of Object.entries(PRESETS)) {
     b.className = 'botao';
     b.textContent = name;
     b.addEventListener('click', () => {
-        cfg = { ...DEFAULTS, ...values, ...kept() };
+        const look = Object.fromEntries(['filters_on', ...FILTER_KEYS].map((k) => [k, cfg[k]]));
+        cfg = { ...DEFAULTS, ...values, ...kept(), ...look };
         applyAll();
         save();
     });
     $('#predefinicoes').append(b);
+}
+for (const [name, values] of Object.entries(LOOKS)) {
+    const b = document.createElement('button');
+    b.className = 'botao';
+    b.textContent = name;
+    b.addEventListener('click', () => {
+        for (const k of FILTER_KEYS) cfg[k] = DEFAULTS[k];
+        Object.assign(cfg, values, { filters_on: true });
+        applyAll();
+        save();
+    });
+    $('#looks').append(b);
 }
 $('#btn-juntar').addEventListener('click', () => bolha_gather());
 $('#btn-padrao').addEventListener('click', () => {

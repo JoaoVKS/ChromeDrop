@@ -6,6 +6,7 @@
 
 pub mod gfx;
 pub mod input;
+pub mod post;
 pub mod sim;
 
 use rune::{AppSpec, Color, Cx, El, TextStyle, Tx, col, effect, el, oklch, oklcha, row, text};

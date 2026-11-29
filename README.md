@@ -23,6 +23,9 @@ Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. 
   encostar (ou colidem como bolinhas de gude), podem conservar o volume, voltar para a mãe depois
   de um tempo, e reações bruscas (batidas, movimentos fortes, pancadas na parede) podem soltar
   gotas sozinhas. "Juntar todas" chama todas de volta.
+- Filtros: bloom, aberração cromática, granulado, vinheta, saturação, linhas de TV, pixelado e
+  pôster, com visuais prontos (Cinema, Sonho, Fliperama, Filme antigo). Com todos zerados a bolha
+  é desenhada direto, sem custo extra.
 - Fundo com foto ou vídeo seu: fica guardado só no navegador (IndexedDB), sem hospedagem. Sem
   câmera, o cromo reflete esse fundo.
 
@@ -47,6 +50,7 @@ Use Chrome ou Edge atualizados (WebGPU).
 | `src/lib.rs` | App Rune: o palco, o HUD (status, medidor de movimento, botão da câmera) e as funções `bolha_*` que o JavaScript chama |
 | `src/gfx.rs` | `Compositor` do Rune: no slot `effect(BUBBLE)` desenha a bolha com um pipeline WGSL próprio e envia o quadro da câmera para uma textura |
 | `src/bolha.wgsl` | O shader: campo de distância 2D (esfera + modos de vibração + lóbulos com união suave) levantado em domo, refletindo um estúdio e a câmera, com Fresnel e película iridescente |
+| `src/post.rs`, `src/post.wgsl` | Filtros: a bolha vai para uma textura fora da tela, passa pela cadeia de bloom e é composta com os demais filtros |
 | `src/sim.rs` | O corpo em molas: acha os picos de movimento, liga cada pico a um lóbulo, inclina o centro e faz os modos vibrarem com movimentos repentinos |
 | `src/input.rs` | Ponte entre a página e o app (grade de movimento e quadro da câmera) |
 | `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque, ponteiro e acelerômetro |

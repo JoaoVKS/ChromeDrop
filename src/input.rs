@@ -111,9 +111,29 @@ pub struct Config {
     pub eject_impact: bool,
     /// The main bubble pulls its drops back like the pointer does (0 = off).
     pub child_attract: f32,
+    /// Filters (0 = off): film grain, chromatic aberration, bloom (+ its brightness threshold),
+    /// vignette, scanlines, pixelation, posterization; and saturation (1 = unchanged).
+    pub grain: f32,
+    pub aberration: f32,
+    pub bloom: f32,
+    pub bloom_threshold: f32,
+    pub vignette: f32,
+    pub scanlines: f32,
+    pub pixelate: f32,
+    pub posterize: f32,
+    pub saturation: f32,
 }
 
-pub const CONFIG_LEN: usize = 38;
+pub const CONFIG_LEN: usize = 47;
+
+impl Config {
+    /// Any filter doing something? If not, the bubble is drawn straight to the screen.
+    pub fn filters_active(&self) -> bool {
+        self.grain > 0.0 || self.aberration > 0.0 || self.bloom > 0.0 || self.vignette > 0.0
+            || self.scanlines > 0.0 || self.pixelate > 0.0 || self.posterize > 0.0
+            || (self.saturation - 1.0).abs() > 0.005
+    }
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -156,6 +176,15 @@ impl Default for Config {
             eject_motion: true,
             eject_impact: true,
             child_attract: 0.0,
+            grain: 0.0,
+            aberration: 0.0,
+            bloom: 0.0,
+            bloom_threshold: 0.6,
+            vignette: 0.0,
+            scanlines: 0.0,
+            pixelate: 0.0,
+            posterize: 0.0,
+            saturation: 1.0,
         }
     }
 }
@@ -205,6 +234,15 @@ impl Config {
             eject_motion: on(v[35]),
             eject_impact: on(v[36]),
             child_attract: v[37].clamp(0.0, 5.0),
+            grain: v[38].clamp(0.0, 1.0),
+            aberration: v[39].clamp(0.0, 1.0),
+            bloom: v[40].clamp(0.0, 3.0),
+            bloom_threshold: v[41].clamp(0.0, 1.0),
+            vignette: v[42].clamp(0.0, 1.0),
+            scanlines: v[43].clamp(0.0, 1.0),
+            pixelate: v[44].clamp(0.0, 1.0),
+            posterize: v[45].clamp(0.0, 1.0),
+            saturation: v[46].clamp(0.0, 2.0),
         })
     }
 }

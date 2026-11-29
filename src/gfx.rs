@@ -8,6 +8,7 @@ use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::EffectSite;
 
 use crate::input::{CAM_H, CAM_W, INPUT, config};
+use crate::post::{Post, PostUniforms, SCENE_FORMAT};
 use crate::sim::{GPU_LOBES, MAX_DROPS, Sim};
 use crate::State;
 
@@ -37,6 +38,10 @@ struct Gpu {
     module: wgpu::ShaderModule,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     ubuf: wgpu::Buffer,
+    /// Uniforms for drawing into the offscreen scene (filters on): a separate buffer, since a
+    /// buffer write lands before any pass of the frame runs.
+    scene_ubuf: wgpu::Buffer,
+    scene_group: wgpu::BindGroup,
     cam: wgpu::Texture,
     sampler: wgpu::Sampler,
     /// The background picture, resized whenever the page sends one of a different size.
@@ -64,16 +69,20 @@ impl Gpu {
     fn bind(&mut self, device: &wgpu::Device) {
         let cam = self.cam.create_view(&Default::default());
         let bg = self.bg.create_view(&Default::default());
-        self.group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bolha"),
-            layout: &self.bgl,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.ubuf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg) },
-            ],
-        });
+        let make = |ubuf: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("bolha"),
+                layout: &self.bgl,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg) },
+                ],
+            })
+        };
+        self.group = make(&self.ubuf);
+        self.scene_group = make(&self.scene_ubuf);
     }
 
     fn new(device: &wgpu::Device, key: DeviceKey) -> Gpu {
@@ -119,12 +128,16 @@ impl Gpu {
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("bolha"), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
-        let ubuf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("bolha uniforms"),
-            size: std::mem::size_of::<Uniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let uniforms = |label| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: std::mem::size_of::<Uniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let ubuf = uniforms("bolha uniforms");
+        let scene_ubuf = uniforms("bolha scene uniforms");
         let cam = texture(device, "bolha camera", CAM_W, CAM_H);
         let bg = texture(device, "bolha background", 1, 1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -146,10 +159,12 @@ impl Gpu {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg.create_view(&Default::default())) },
             ],
         });
-        Gpu {
-            key, layout, bgl, module, pipelines: HashMap::new(), ubuf, cam, sampler, bg,
-            bg_size: [1, 1], bg_gen: 0, group, frame_gen: 0,
-        }
+        let mut gpu = Gpu {
+            key, layout, bgl, module, pipelines: HashMap::new(), ubuf, scene_ubuf, scene_group: group.clone(),
+            cam, sampler, bg, bg_size: [1, 1], bg_gen: 0, group, frame_gen: 0,
+        };
+        gpu.bind(device);
+        gpu
     }
 
     fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
@@ -178,6 +193,8 @@ impl Gpu {
 #[derive(Default)]
 pub struct Gfx {
     gpu: Option<Gpu>,
+    /// Filters' offscreen targets and passes, made the first time a filter is turned on.
+    post: Option<Post>,
     sim: Sim,
     /// How much the camera shows in the chrome, eased in when the first frame arrives.
     cam_weight: f32,
@@ -190,6 +207,7 @@ impl Compositor<State> for Gfx {
 
     fn release_gpu(&mut self) {
         self.gpu = None;
+        self.post = None;
     }
 
     fn render(&mut self, f: &mut Frame<'_, State>) {
@@ -197,6 +215,7 @@ impl Compositor<State> for Gfx {
         let key = f.device_key();
         if self.gpu.as_ref().is_none_or(|g| g.key != key) {
             self.gpu = Some(Gpu::new(device, key));
+            self.post = None;
         }
         let gpu = self.gpu.as_mut().unwrap();
 
@@ -276,7 +295,50 @@ impl Compositor<State> for Gfx {
         crate::input::HUD.set((pose.energy, self.sim.source));
         gpu.pipeline(device, f.format);
         gpu.pipeline(device, wgpu::TextureFormat::Rgba16Float);
+
+        // Filters: draw the bubble offscreen first, run the bloom chain, and composite later.
+        let filters = cfg.filters_active();
+        if filters {
+            gpu.pipeline(device, SCENE_FORMAT);
+            let post = self.post.get_or_insert_with(|| Post::new(device));
+            post.resize(device, rect[2].round() as u32, rect[3].round() as u32);
+            post.prepare_composite(device, f.format);
+            post.prepare_composite(device, wgpu::TextureFormat::Rgba16Float);
+            let mut u = base;
+            u.view = rect;
+            u.misc[2] = 1.0; // RGBA8 scene: encode gamma ourselves
+            queue.write_buffer(&gpu.scene_ubuf, 0, bytemuck::bytes_of(&u));
+            {
+                let mut pass = f.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("bolha scene"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: post.scene_view(),
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&gpu.pipelines[&SCENE_FORMAT]);
+                pass.set_bind_group(0, &gpu.scene_group, &[]);
+                pass.draw(0..4, 0..1);
+            }
+            if cfg.bloom > 0.0 {
+                post.bloom(f.encoder);
+            }
+        }
         let gpu = &*gpu;
+        let post = if filters { self.post.as_ref() } else { None };
+        let post_base = PostUniforms {
+            rect,
+            view: [0.0, 0.0, size.0 as f32, size.1 as f32],
+            misc: [f.rt.t as f32, 0.0, unit, cfg.bloom_threshold],
+            f1: [cfg.grain, cfg.aberration, cfg.bloom, cfg.vignette],
+            f2: [cfg.scanlines, cfg.pixelate, cfg.posterize, cfg.saturation],
+        };
 
         let clear = f.rt.clear_color();
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);
@@ -286,9 +348,19 @@ impl Compositor<State> for Gfx {
                 return;
             }
             wrote = true;
+            let view = [site.origin[0], site.origin[1], site.size[0] as f32, site.size[1] as f32];
+            let encode = if site.srgb_blend { 1.0 } else { 0.0 };
+            if let Some(post) = post {
+                let mut u = post_base;
+                u.view = view;
+                u.misc[1] = encode;
+                post.write(queue, &u);
+                post.composite(pass, site.format);
+                return;
+            }
             let mut u = base;
-            u.view = [site.origin[0], site.origin[1], site.size[0] as f32, site.size[1] as f32];
-            u.misc[2] = if site.srgb_blend { 1.0 } else { 0.0 };
+            u.view = view;
+            u.misc[2] = encode;
             queue.write_buffer(&gpu.ubuf, 0, bytemuck::bytes_of(&u));
             let Some(pipeline) = gpu.pipelines.get(&site.format) else { return };
             pass.set_pipeline(pipeline);
