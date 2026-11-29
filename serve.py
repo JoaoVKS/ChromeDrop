@@ -1,6 +1,6 @@
 """Serves the dist/ folder at http://localhost:8000 (camera and WebGPU work on localhost).
 
-Usage: python servir.py [port] [--no-browser]
+Usage: python serve.py [port] [--no-browser]
 """
 import http.server, os, socketserver, sys, webbrowser
 

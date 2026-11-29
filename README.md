@@ -38,16 +38,16 @@ A big bubble of liquid chrome that reacts to the motion your camera sees. Built 
 
 ## Run it now
 
-The `dist/` folder comes prebuilt. Double-click `servir.bat` (needs Python) or run:
+The `dist/` folder comes prebuilt. Double-click `serve.bat` (needs Python) or run:
 
 ```
-python servir.py
+python serve.py
 ```
 
 `http://localhost:8000` opens by itself. Allow the camera when the browser asks.
 Use an up-to-date Chrome or Edge (WebGPU, or WebGL2 where it is missing).
 
-Another port, without opening the browser: `python servir.py 8001 --no-browser`.
+Another port, without opening the browser: `python serve.py 8001 --no-browser`.
 
 > Opening `index.html` straight from the file does not work: the browser only loads the wasm and
 > allows the camera when the page comes from a server (localhost counts).
