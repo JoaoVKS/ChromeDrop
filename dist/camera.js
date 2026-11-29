@@ -1,7 +1,10 @@
 // Feeds the Rune app: a motion grid from frame differences (mirrored like a selfie, so x matches
 // the screen) and a small colour frame the chrome reflects. Without a camera, the mouse or a
 // finger stirs the same grid.
-import init, { bolha_motion, bolha_frame, bolha_source, bolha_cam_size, bolha_pointer, bolha_tilt } from './app.js';
+import init, { bolha_motion, bolha_frame, bolha_frame_clear, bolha_source, bolha_cam_size, bolha_pointer, bolha_tilt } from './app.js';
+
+// Pointer events over the buttons and the settings panel are for them, not for the bubble.
+const overUi = (e) => !!(e.target && e.target.closest && e.target.closest('.ui'));
 
 const COLS = 16, ROWS = 12;          // motion grid the bubble reads
 const MW = 64, MH = 48;              // analysis resolution (4×4 px per cell)
@@ -86,7 +89,7 @@ function loop() {
 // Mouse / touch fallback: speed splats into the grid where the pointer is.
 let last = null;
 addEventListener('pointermove', (e) => {
-    if (mode === 'camera') return;
+    if (mode === 'camera' || overUi(e)) return;
     if (mode === 'waiting') return setMode('mouse');
     const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
     if (last) {
@@ -105,7 +108,7 @@ addEventListener('pointermove', (e) => {
 
 // The pointer attracts the drop (always, camera or not). A finger only pulls while it touches.
 function sendPointer(e, inside) {
-    bolha_pointer(e.clientX / innerWidth, e.clientY / innerHeight, inside);
+    bolha_pointer(e.clientX / innerWidth, e.clientY / innerHeight, inside && !overUi(e));
 }
 addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'touch' || e.buttons) sendPointer(e, true);
@@ -158,6 +161,16 @@ startMotion();
 function setMode(m) {
     mode = m;
     bolha_source(m === 'camera' ? 1 : m === 'mouse' ? 2 : 0);
+    dispatchEvent(new CustomEvent('bolha-camera', { detail: m }));
+}
+
+function stopCamera() {
+    if (video && video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
+    video = null;
+    prev = null;
+    grid.fill(0);
+    bolha_frame_clear();
+    setMode('mouse');
 }
 
 async function startCamera() {
@@ -182,5 +195,10 @@ async function startCamera() {
 }
 
 window.bolhaStartCamera = startCamera;
+window.bolhaStopCamera = stopCamera;
+window.bolhaCameraMode = () => mode;
 requestAnimationFrame(loop);
-startCamera();
+// The settings panel can turn the camera off for good (saved by web/ui.js).
+let wantCamera = true;
+try { wantCamera = JSON.parse(localStorage.getItem('bolha.config') || '{}').camera !== false; } catch {}
+if (wantCamera) startCamera(); else setMode('mouse');

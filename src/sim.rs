@@ -1,10 +1,15 @@
-//! The bubble's body: a chrome sphere on springs, with lobes that reach toward where the camera
-//! sees movement and wobble modes that ring when movement starts. Units are the stage's shorter
-//! side (1.0), centred on the stage, y down.
+//! The bubble's body: a chrome drop that slides around the stage, pulled by the pointer as if by
+//! gravity and downhill when the device tilts, with lobes that reach toward where the camera sees
+//! movement and wobble modes that ring when movement starts. The forces pulling it also stretch
+//! it and draw a bulge toward them. Units are the stage's shorter side (1.0), centred on the
+//! stage, y down. Everything the settings panel can change comes from `input::config()`.
 
-use crate::input::INPUT;
+use crate::input::{Config, INPUT, config};
 
+/// Lobes that reach toward movement.
 pub const LOBES: usize = 6;
+/// Lobes the shader draws: the movement ones, then the bulge toward the pull, then a spare.
+pub const GPU_LOBES: usize = 8;
 pub const MODES: usize = 4; // angular modes 2..=5
 
 #[derive(Clone, Copy, Default)]
@@ -48,14 +53,16 @@ struct Lobe {
 }
 
 pub struct Sim {
-    /// Where the drop sits on the stage, and how fast it slides: pulled by the pointer as if by
-    /// gravity, and downhill when the device is tilted.
+    /// Where the drop sits on the stage, and how fast it slides.
     body: [f32; 2],
     vel: [f32; 2],
     /// Smoothed tilt (g along the screen plane) and how much of the pointer's pull is felt, so
     /// neither snaps in.
     tilt: [f32; 2],
     pull: f32,
+    /// How far the pulling forces have stretched the drop (a vector along the pull, springy so
+    /// it lags and jiggles like jelly).
+    strain: Spring2,
     /// Offset of the drawn centre from `body`: the lean toward movement.
     center: Spring2,
     size: Spring1,
@@ -77,7 +84,7 @@ pub struct Sim {
 pub struct Pose {
     pub center: [f32; 2],
     pub radius: f32,
-    pub lobes: [[f32; 3]; LOBES],
+    pub lobes: [[f32; 3]; GPU_LOBES],
     pub modes: [f32; MODES],
     pub phases: [f32; MODES],
     pub energy: f32,
@@ -86,17 +93,17 @@ pub struct Pose {
 pub const BASE_RADIUS: f32 = 0.26;
 
 /// The pointer's pull: strength and softening (stage units). Softened inverse-square, so far away
-/// it is a gentle tug and up close it never blows up; the drop overshoots and swings back in.
-const POINTER_G: f32 = 0.5;
+/// it is a steady tug and up close it never blows up; the drop overshoots and swings back in.
+const POINTER_G: f32 = 1.0;
 const POINTER_SOFT: f32 = 0.2;
 /// Acceleration (stage units/s²) with the device held upright (1 g along the screen).
-const TILT_G: f32 = 1.6;
+const TILT_G: f32 = 3.0;
 /// Tilt below this (in g) is treated as flat, so a phone resting on a table stays still.
-const TILT_DEAD: f32 = 0.05;
+const TILT_DEAD: f32 = 0.04;
 /// Seconds the tilt takes to settle, smoothing out hand tremor and sensor jitter.
-const TILT_TAU: f32 = 0.4;
-/// Viscous drag (1/s): how quickly the drop stops sliding.
-const DRAG: f32 = 1.8;
+const TILT_TAU: f32 = 0.25;
+/// Viscous drag (1/s) at viscosity 1: how quickly the drop stops sliding.
+const DRAG: f32 = 1.3;
 /// Spring back to the middle when nothing is pulling it (no pointer, no tilt sensor).
 const HOME_K: f32 = 1.2;
 
@@ -107,6 +114,7 @@ impl Default for Sim {
             vel: [0.0; 2],
             tilt: [0.0; 2],
             pull: 0.0,
+            strain: Spring2::default(),
             center: Spring2::default(),
             size: Spring1 { x: BASE_RADIUS, v: 0.0 },
             lobes: [Lobe::default(); LOBES],
@@ -131,9 +139,20 @@ impl Sim {
         (self.seed >> 8) as f32 / 16_777_216.0
     }
 
+    /// Kicks the wobble modes by `amount` (0..~1).
+    fn ring(&mut self, amount: f32, reshuffle: bool) {
+        for m in 0..MODES {
+            let kick = (self.rand() - 0.5) * amount * (2.2 - m as f32 * 0.35);
+            self.modes[m].v += kick * 6.0;
+            if reshuffle {
+                self.phases[m] = self.rand() * std::f32::consts::TAU;
+            }
+        }
+    }
+
     /// Reads the latest motion grid into peaks (stage units) and an energy, or makes up a slow
-    /// orbit of two "hands" when no camera has spoken for a while.
-    fn sense(&mut self, aspect: [f32; 2], dt: f32) -> (Vec<([f32; 2], f32)>, f32) {
+    /// orbit of two "hands" when no camera has spoken for a while. Energy -1 means "nothing new".
+    fn sense(&mut self, cfg: &Config, aspect: [f32; 2], dt: f32) -> (Vec<([f32; 2], f32)>, f32) {
         let mut peaks = Vec::new();
         let mut energy = 0.0;
         let mut fresh = false;
@@ -142,13 +161,16 @@ impl Sim {
             if i.grid_gen != self.grid_gen && i.cols > 0 {
                 self.grid_gen = i.grid_gen;
                 fresh = true;
+                if !cfg.motion_on {
+                    return;
+                }
                 let (cols, rows) = (i.cols, i.rows);
                 let g = &i.grid;
                 let mut sum = 0.0;
                 for v in g {
                     sum += v;
                 }
-                energy = (sum / g.len() as f32 * 6.0).min(1.0);
+                energy = (sum / g.len() as f32 * 6.0 * cfg.motion_gain).min(1.0);
                 // Local maxima above a floor, strongest first, kept apart.
                 let mut cand: Vec<(usize, usize, f32)> = Vec::new();
                 for y in 0..rows {
@@ -190,7 +212,7 @@ impl Sim {
                 for (x, y, v) in kept {
                     let u = (x as f32 + 0.5) / cols as f32;
                     let w = (y as f32 + 0.5) / rows as f32;
-                    peaks.push(([(u - 0.5) * aspect[0], (w - 0.5) * aspect[1]], v.min(1.0)));
+                    peaks.push(([(u - 0.5) * aspect[0], (w - 0.5) * aspect[1]], (v * cfg.motion_gain).min(1.0)));
                 }
             }
         });
@@ -199,27 +221,29 @@ impl Sim {
         } else {
             self.quiet += dt;
         }
-        if self.quiet > 3.0 && self.grid_gen == 0 {
+        if cfg.auto && self.quiet > 3.0 && self.grid_gen == 0 {
             // Nothing from a camera yet: two slow hands circling, so the bubble is never dead.
-            let t = self.t;
+            // They circle the drop wherever it is.
+            let (t, o) = (self.t, self.body);
             let a = t * 0.7;
             let r = 0.42 + 0.08 * (t * 1.3).sin();
-            peaks.push(([a.cos() * r * aspect[0] * 0.8, a.sin() * r * 0.8], 0.55 + 0.35 * (t * 2.1).sin().abs()));
+            peaks.push(([o[0] + a.cos() * r * 0.8, o[1] + a.sin() * r * 0.8], 0.55 + 0.35 * (t * 2.1).sin().abs()));
             let b = -t * 0.45 + 2.4;
-            peaks.push(([b.cos() * 0.4 * aspect[0] * 0.8, b.sin() * 0.36], 0.4 + 0.3 * (t * 1.7 + 1.0).sin().abs()));
+            peaks.push(([o[0] + b.cos() * 0.4 * 0.8, o[1] + b.sin() * 0.36], 0.4 + 0.3 * (t * 1.7 + 1.0).sin().abs()));
             energy = 0.25 + 0.15 * (t * 0.9).sin();
             return (peaks, energy);
         }
-        if !fresh {
+        if !fresh || !cfg.motion_on {
             return (Vec::new(), -1.0);
         }
         (peaks, energy)
     }
 
     pub fn step(&mut self, dt: f32, aspect: [f32; 2]) -> Pose {
+        let cfg = config();
         let dt = dt.clamp(0.0, 0.1);
         self.t += dt;
-        let (peaks, e) = self.sense(aspect, dt);
+        let (peaks, e) = self.sense(&cfg, aspect, dt);
         let have_new = e >= 0.0;
         if have_new {
             // Fast attack, slow release.
@@ -264,8 +288,10 @@ impl Sim {
 
         // What pulls the drop around the stage: the pointer, and the device's tilt.
         let (pointer, raw_tilt) = INPUT.with_borrow(|i| (i.pointer, i.tilt));
+        let pointer = if cfg.pointer_on { pointer } else { None };
         let pointer = pointer.map(|p| [(p[0] - 0.5) * aspect[0], (p[1] - 0.5) * aspect[1]]);
-        let fade = 1.0 - (-dt / 0.5).exp();
+        let raw_tilt = if cfg.tilt_on { raw_tilt } else { None };
+        let fade = 1.0 - (-dt / 0.35).exp();
         self.pull += (if pointer.is_some() { 1.0 } else { 0.0 } - self.pull) * fade;
         let k = 1.0 - (-dt / TILT_TAU).exp();
         let raw = raw_tilt.unwrap_or([0.0; 2]);
@@ -274,10 +300,12 @@ impl Sim {
         }
         // Dead zone, then a soft curve that keeps small tilts small: a nudge drifts, it doesn't dart.
         let m = (self.tilt[0] * self.tilt[0] + self.tilt[1] * self.tilt[1]).sqrt();
-        let slope = if m > TILT_DEAD { ((m - TILT_DEAD) / (1.0 - TILT_DEAD)).min(1.0).powf(1.4) } else { 0.0 };
+        let slope = if m > TILT_DEAD { ((m - TILT_DEAD) / (1.0 - TILT_DEAD)).min(1.0).powf(1.2) } else { 0.0 };
         let downhill = if m > 1e-4 { [self.tilt[0] / m * slope, self.tilt[1] / m * slope] } else { [0.0; 2] };
+        let tilt_g = TILT_G * cfg.tilt_g;
         // With nothing to pull it (no pointer, no sensor), it drifts back to the middle.
-        let home = if raw_tilt.is_none() { HOME_K * (1.0 - self.pull) } else { 0.0 };
+        let home = if raw_tilt.is_none() && !cfg.wrap { HOME_K * (1.0 - self.pull) } else { 0.0 };
+        let pointer_g = POINTER_G * cfg.pointer_g * if cfg.repel { -1.0 } else { 1.0 };
 
         // The body leans toward the movement as a whole.
         let (mut cx, mut cy, mut w) = (0.0, 0.0, 0.0);
@@ -292,52 +320,71 @@ impl Sim {
         let rise = (self.energy - self.last_energy).max(0.0);
         self.last_energy = self.energy;
         if rise > 0.01 {
-            for m in 0..MODES {
-                let kick = (self.rand() - 0.5) * rise * (2.2 - m as f32 * 0.35);
-                self.modes[m].v += kick * 6.0;
-                self.phases[m] = self.rand() * std::f32::consts::TAU;
-            }
+            self.ring(rise * cfg.jelly, true);
         }
 
         let n = ((dt / (1.0 / 240.0)).ceil() as usize).max(1);
         let h = dt / n as f32;
         let t = self.t;
         let mut impact: f32 = 0.0;
+        let radius_goal = BASE_RADIUS * cfg.size;
+        let wobble_c = 2.4 / (0.4 + 0.6 * cfg.jelly);
         for _ in 0..n {
-            let mut acc = [
-                TILT_G * downhill[0] - home * self.body[0],
-                TILT_G * downhill[1] - home * self.body[1],
-            ];
-            let mut drag = DRAG;
+            // The forces from outside (not drag): these are what stretch the drop.
+            let mut ext = [tilt_g * downhill[0], tilt_g * downhill[1]];
+            let mut drag = DRAG * cfg.viscosity;
             if let Some(p) = pointer {
                 let d = [p[0] - self.body[0], p[1] - self.body[1]];
                 let r2 = d[0] * d[0] + d[1] * d[1] + POINTER_SOFT * POINTER_SOFT;
-                let g = POINTER_G * self.pull / (r2 * r2.sqrt());
-                acc[0] += g * d[0];
-                acc[1] += g * d[1];
+                let g = pointer_g * self.pull / (r2 * r2.sqrt());
+                ext[0] += g * d[0];
+                ext[1] += g * d[1];
                 // Thicker right under the pointer, so it swings in and settles instead of orbiting.
-                drag += 3.0 * self.pull * (-(d[0] * d[0] + d[1] * d[1]) / 0.04).exp();
+                if !cfg.repel {
+                    drag += 3.0 * self.pull * (-(d[0] * d[0] + d[1] * d[1]) / 0.04).exp();
+                }
             }
-            // The walls are the stage's edges; the rim may squash past them a little.
             let r = self.size.x;
             for a in 0..2 {
-                self.vel[a] += (acc[a] - drag * self.vel[a]) * h;
+                let acc = ext[a] - home * self.body[a] - drag * self.vel[a];
+                self.vel[a] += acc * h;
                 self.body[a] += self.vel[a] * h;
-                let lim = (aspect[a] * 0.5 - r * 0.85).max(0.0);
-                if self.body[a].abs() > lim {
-                    self.body[a] = self.body[a].clamp(-lim, lim);
-                    if self.vel[a] * self.body[a] > 0.0 {
-                        impact = impact.max(self.vel[a].abs());
-                        self.vel[a] *= -0.3;
+                let half = aspect[a] * 0.5;
+                if cfg.wrap {
+                    // Fully off one edge → back in through the other.
+                    let out = half + r * 1.3;
+                    if self.body[a] > out {
+                        self.body[a] -= 2.0 * out;
+                    } else if self.body[a] < -out {
+                        self.body[a] += 2.0 * out;
+                    }
+                } else {
+                    // The walls are the stage's edges; the rim may squash past them a little.
+                    let lim = (half - r * 0.85).max(0.0);
+                    if self.body[a].abs() > lim {
+                        self.body[a] = self.body[a].clamp(-lim, lim);
+                        if self.vel[a] * self.body[a] > 0.0 {
+                            impact = impact.max(self.vel[a].abs());
+                            self.vel[a] *= -cfg.bounce;
+                        }
                     }
                 }
             }
+            // The pull stretches the drop; a spring so it lags behind and jiggles.
+            let mut goal = [ext[0] * 0.022 * cfg.deform, ext[1] * 0.022 * cfg.deform];
+            let gl = (goal[0] * goal[0] + goal[1] * goal[1]).sqrt();
+            let cap = 0.14 * cfg.deform.min(1.5);
+            if gl > cap {
+                goal = [goal[0] / gl * cap, goal[1] / gl * cap];
+            }
+            self.strain.step(goal, 90.0, 4.0 + 6.0 / (0.5 + cfg.jelly), h);
+
             self.center.step(lean, 40.0, 5.0, h);
             let breath = 0.006 * (t * 1.1).sin();
-            self.size.step(BASE_RADIUS * (1.0 + 0.1 * self.energy) + breath, 90.0, 7.0, h);
+            self.size.step(radius_goal * (1.0 + 0.1 * self.energy) + breath, 90.0, 7.0, h);
             for (m, s) in self.modes.iter_mut().enumerate() {
                 let k = 120.0 + 60.0 * m as f32;
-                s.step(0.0, k, 2.4, h);
+                s.step(0.0, k, wobble_c, h);
                 s.x = s.x.clamp(-0.12, 0.12);
             }
             let c = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
@@ -359,17 +406,26 @@ impl Sim {
             *p += dt * (0.3 + 0.17 * m as f32);
         }
 
-        let mut lobes = [[0.0; 3]; LOBES];
+        // Hitting a wall makes it jiggle.
+        if impact > 0.05 {
+            self.ring((impact * 0.5).min(0.6) * cfg.jelly, false);
+        }
+
+        let center = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
+        let r = self.size.x;
+        let mut lobes = [[0.0; 3]; GPU_LOBES];
         for (i, l) in self.lobes.iter().enumerate() {
             lobes[i] = [l.pos.x[0], l.pos.x[1], l.radius.x.max(0.0)];
         }
-        // Hitting a wall makes it jiggle.
-        if impact > 0.05 {
-            let hit = (impact * 0.5).min(0.6);
-            for m in 0..MODES {
-                let kick = (self.rand() - 0.5) * hit * (2.2 - m as f32 * 0.35);
-                self.modes[m].v += kick * 6.0;
-            }
+        // The bulge toward the pull: tucked inside the body when the pull is weak, swelling
+        // past the rim as it grows, so the drop turns into a teardrop leaning at what pulls it.
+        let sv = self.strain.x;
+        let sl = (sv[0] * sv[0] + sv[1] * sv[1]).sqrt();
+        if sl > 1e-4 {
+            let m = (sl / 0.14).min(1.2);
+            let dir = [sv[0] / sl, sv[1] / sl];
+            let reach = r * (0.42 + 0.4 * m);
+            lobes[LOBES] = [center[0] + dir[0] * reach, center[1] + dir[1] * reach, r * (0.26 + 0.26 * m)];
         }
 
         let mut modes = [0.0; MODES];
@@ -378,20 +434,25 @@ impl Sim {
             // A permanent small ripple plus whatever the kicks left ringing.
             modes[m] = self.modes[m].x + 0.006 * (t * (0.8 + m as f32 * 0.37) + m as f32).sin();
         }
-        // A sliding drop stretches along its path: add an ellipse aligned with the velocity to
-        // mode 2 (cos(2a + phase) peaks at a = α when phase = -2α).
+        // Stretch into an ellipse along the pull and along the path: added to mode 2
+        // (cos(2a + phase) peaks at a = α when phase = -2α).
         let speed = (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1]).sqrt();
-        let stretch = (speed * 0.06).min(0.06);
-        if stretch > 1e-4 {
-            let alpha = self.vel[1].atan2(self.vel[0]);
-            let (re, im) = (
-                modes[0] * phases[0].cos() + stretch * (-2.0 * alpha).cos(),
-                modes[0] * phases[0].sin() + stretch * (-2.0 * alpha).sin(),
-            );
-            modes[0] = (re * re + im * im).sqrt();
-            phases[0] = im.atan2(re);
+        let along_path = (speed * 0.05).min(0.06) * cfg.deform.min(2.0);
+        let along_pull = sl * 0.55;
+        let mut re = modes[0] * phases[0].cos();
+        let mut im = modes[0] * phases[0].sin();
+        if along_path > 1e-4 {
+            let a = self.vel[1].atan2(self.vel[0]);
+            re += along_path * (-2.0 * a).cos();
+            im += along_path * (-2.0 * a).sin();
         }
-        let center = [self.body[0] + self.center.x[0], self.body[1] + self.center.x[1]];
-        Pose { center, radius: self.size.x, lobes, modes, phases, energy: self.energy }
+        if along_pull > 1e-4 {
+            let a = sv[1].atan2(sv[0]);
+            re += along_pull * (-2.0 * a).cos();
+            im += along_pull * (-2.0 * a).sin();
+        }
+        modes[0] = (re * re + im * im).sqrt().min(0.2);
+        phases[0] = im.atan2(re);
+        Pose { center, radius: r, lobes, modes, phases, energy: self.energy }
     }
 }

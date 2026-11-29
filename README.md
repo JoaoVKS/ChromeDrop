@@ -11,6 +11,13 @@ Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. 
   um pouco do ponto e se acomoda embaixo dele, esticando-se na direção em que desliza.
 - No celular, o acelerômetro faz a tela virar uma mesa inclinável: a gota escorre ladeira abaixo
   e quica de leve nas bordas.
+- As forças que puxam a gota também a deformam: ela se estica e cria um bojo na direção do puxão.
+- No canto superior direito: tela cheia (`F`), esconder a interface (`H`) e configurações.
+- O painel de configurações ajusta tamanho, viscosidade, gelatina, deformação, quique, cada força
+  (cada uma pode ser desligada), câmera, reflexo, cor do metal e arco-íris, e tem predefinições.
+  Tudo fica salvo no `localStorage`.
+- Fundo com foto ou vídeo seu: fica guardado só no navegador (IndexedDB), sem hospedagem. Sem
+  câmera, o cromo reflete esse fundo.
 
 ## Rodar agora
 
@@ -35,7 +42,8 @@ Use Chrome ou Edge atualizados (WebGPU).
 | `src/bolha.wgsl` | O shader: campo de distância 2D (esfera + modos de vibração + lóbulos com união suave) levantado em domo, refletindo um estúdio e a câmera, com Fresnel e película iridescente |
 | `src/sim.rs` | O corpo em molas: acha os picos de movimento, liga cada pico a um lóbulo, inclina o centro e faz os modos vibrarem com movimentos repentinos |
 | `src/input.rs` | Ponte entre a página e o app (grade de movimento e quadro da câmera) |
-| `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque |
+| `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque, ponteiro e acelerômetro |
+| `web/ui.js` | Botões, painel de configurações (envia a lista para `input::Config`) e o fundo salvo no IndexedDB |
 
 Ajustes rápidos:
 
@@ -67,6 +75,7 @@ cargo build --release --lib --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir dist --out-name app --remove-name-section target/wasm32-unknown-unknown/release/bolha.wasm
 copy web\index.html dist\
 copy web\camera.js dist\
+copy web\ui.js dist\
 ```
 
 As fontes `Inter-*.ttf` que estão em `dist/` vêm de `crates/rune/assets/web/` no repositório do

@@ -7,8 +7,8 @@ use bytemuck::{Pod, Zeroable};
 use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::EffectSite;
 
-use crate::input::{CAM_H, CAM_W, INPUT};
-use crate::sim::{LOBES, Sim};
+use crate::input::{CAM_H, CAM_W, INPUT, config};
+use crate::sim::{GPU_LOBES, Sim};
 use crate::State;
 
 pub const BUBBLE: u32 = 1;
@@ -22,21 +22,59 @@ struct Uniforms {
     misc: [f32; 4],
     modes: [f32; 4],
     phases: [f32; 4],
-    lobes: [[f32; 4]; LOBES],
+    /// Chrome tint hue, tint amount, iridescence, background on (0/1).
+    look: [f32; 4],
+    /// Background brightness, unused ×3.
+    bgp: [f32; 4],
+    lobes: [[f32; 4]; GPU_LOBES],
 }
 
 struct Gpu {
     key: DeviceKey,
     layout: wgpu::PipelineLayout,
+    bgl: wgpu::BindGroupLayout,
     module: wgpu::ShaderModule,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     ubuf: wgpu::Buffer,
     cam: wgpu::Texture,
+    sampler: wgpu::Sampler,
+    /// The background picture, resized whenever the page sends one of a different size.
+    bg: wgpu::Texture,
+    bg_size: [u32; 2],
+    bg_gen: u64,
     group: wgpu::BindGroup,
     frame_gen: u64,
 }
 
+fn texture(device: &wgpu::Device, label: &str, w: u32, h: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
 impl Gpu {
+    fn bind(&mut self, device: &wgpu::Device) {
+        let cam = self.cam.create_view(&Default::default());
+        let bg = self.bg.create_view(&Default::default());
+        self.group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bolha"),
+            layout: &self.bgl,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: self.ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg) },
+            ],
+        });
+    }
+
     fn new(device: &wgpu::Device, key: DeviceKey) -> Gpu {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("bolha"),
@@ -67,6 +105,16 @@ impl Gpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("bolha"), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
@@ -76,16 +124,8 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let cam = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("bolha camera"),
-            size: wgpu::Extent3d { width: CAM_W, height: CAM_H, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let cam = texture(device, "bolha camera", CAM_W, CAM_H);
+        let bg = texture(device, "bolha background", 1, 1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bolha"),
             address_mode_u: wgpu::AddressMode::MirrorRepeat,
@@ -94,17 +134,21 @@ impl Gpu {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let view = cam.create_view(&Default::default());
+        // Placeholder until `bind` runs below.
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("bolha"),
             layout: &bgl,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&cam.create_view(&Default::default())) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&bg.create_view(&Default::default())) },
             ],
         });
-        Gpu { key, layout, module, pipelines: HashMap::new(), ubuf, cam, group, frame_gen: 0 }
+        Gpu {
+            key, layout, bgl, module, pipelines: HashMap::new(), ubuf, cam, sampler, bg,
+            bg_size: [1, 1], bg_gen: 0, group, frame_gen: 0,
+        }
     }
 
     fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
@@ -155,10 +199,29 @@ impl Compositor<State> for Gfx {
         }
         let gpu = self.gpu.as_mut().unwrap();
 
-        // New camera pixels?
+        // New camera pixels? A new background?
+        let cfg = config();
         let mut has_frame = false;
+        let mut has_bg = false;
         INPUT.with_borrow(|i| {
-            has_frame = i.frame_gen > 0;
+            has_frame = i.frame_on;
+            has_bg = !i.bg.is_empty();
+            if i.bg_gen != gpu.bg_gen {
+                gpu.bg_gen = i.bg_gen;
+                if has_bg {
+                    if gpu.bg_size != i.bg_size {
+                        gpu.bg = texture(device, "bolha background", i.bg_size[0], i.bg_size[1]);
+                        gpu.bg_size = i.bg_size;
+                        gpu.bind(device);
+                    }
+                    queue.write_texture(
+                        wgpu::TexelCopyTextureInfo { texture: &gpu.bg, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                        &i.bg,
+                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(i.bg_size[0] * 4), rows_per_image: None },
+                        wgpu::Extent3d { width: i.bg_size[0], height: i.bg_size[1], depth_or_array_layers: 1 },
+                    );
+                }
+            }
             if i.frame_gen != gpu.frame_gen && !i.frame.is_empty() {
                 gpu.frame_gen = i.frame_gen;
                 queue.write_texture(
@@ -170,7 +233,7 @@ impl Compositor<State> for Gfx {
             }
         });
         let dt = f.dt as f32;
-        let target = if has_frame { 1.0 } else { 0.0 };
+        let target = if has_frame && cfg.reflect { 1.0 } else { 0.0 };
         self.cam_weight += (target - self.cam_weight) * (1.0 - (-dt * 2.0).exp());
 
         // The stage slot, wherever Rune laid it out.
@@ -186,7 +249,7 @@ impl Compositor<State> for Gfx {
         let mid = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
         let to_px = |p: [f32; 2]| [mid[0] + p[0] * unit, mid[1] + p[1] * unit];
         let c = to_px(pose.center);
-        let mut lobes = [[0.0; 4]; LOBES];
+        let mut lobes = [[0.0; 4]; GPU_LOBES];
         for (i, l) in pose.lobes.iter().enumerate() {
             let p = to_px([l[0], l[1]]);
             lobes[i] = [p[0], p[1], l[2] * unit, 0.0];
@@ -199,6 +262,8 @@ impl Compositor<State> for Gfx {
             misc: [pose.energy, self.cam_weight, if srgb { 1.0 } else { 0.0 }, unit],
             modes: pose.modes,
             phases: pose.phases,
+            look: [cfg.hue, cfg.tint, cfg.iridescence, if has_bg { 1.0 } else { 0.0 }],
+            bgp: [cfg.bg_bright, 0.0, 0.0, 0.0],
             lobes,
         };
         crate::input::HUD.set((pose.energy, self.sim.source));

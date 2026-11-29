@@ -10,11 +10,134 @@
   #bolha { display: block; width: 100vw; height: 100vh; }
   #erro { position: fixed; inset: 0; display: none; place-items: center; color: #ccc;
           font: 15px system-ui, sans-serif; text-align: center; padding: 24px; }
+
+  [hidden]:not(#painel) { display: none !important; }
+  .ui { font: 13px/1.35 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: rgba(255,255,255,.9);
+        -webkit-user-select: none; user-select: none; }
+  .vidro { background: rgba(16, 18, 25, .88); border: 1px solid rgba(255,255,255,.1);
+           backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); }
+
+  /* Top-right buttons. */
+  #barra { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+           display: flex; gap: 8px; z-index: 10; transition: opacity .3s; }
+  .icone { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
+           color: rgba(255,255,255,.88); padding: 0; transition: background .15s, transform .15s; }
+  .icone:hover { background: rgba(40, 44, 58, .75); }
+  .icone:active { transform: scale(.94); }
+  .icone svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+               stroke-linecap: round; stroke-linejoin: round; }
+  .icone[aria-pressed="true"] { background: rgba(120, 160, 255, .28); border-color: rgba(150,180,255,.4); }
+
+  /* With the interface hidden, only a faint "show" button that wakes up when you move. */
+  #mostrar { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+             z-index: 11; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  body.oculto #barra, body.oculto #painel { opacity: 0; pointer-events: none; visibility: hidden; }
+  body.oculto #mostrar { pointer-events: auto; }
+  body.oculto.acordado #mostrar { opacity: 1; }
+
+  /* Settings panel. */
+  #painel { position: fixed; z-index: 9; top: max(72px, calc(env(safe-area-inset-top) + 52px));
+            right: max(20px, env(safe-area-inset-right)); width: min(330px, calc(100vw - 40px));
+            max-height: calc(100% - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+            border-radius: 18px; padding: 6px 16px 14px; box-sizing: border-box; touch-action: pan-y;
+            transform-origin: top right; transition: opacity .2s, transform .2s; }
+  #painel[hidden] { display: block; opacity: 0; transform: scale(.96) translateY(-6px); pointer-events: none; visibility: hidden; }
+  #painel::-webkit-scrollbar { width: 6px; }
+  #painel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+  #painel h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+               color: rgba(255,255,255,.45); margin: 16px 0 8px; }
+  #painel h2:first-of-type { margin-top: 10px; }
+  .linha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 5px 0; }
+  .linha label { color: rgba(255,255,255,.82); }
+  .linha output { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.45); font-size: 12px; min-width: 34px; text-align: right; }
+  .linha input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: #8fb3ff; height: 18px; }
+  .linha.sub { padding-left: 12px; border-left: 1px solid rgba(255,255,255,.08); margin-left: 4px; }
+  .linha.off { opacity: .4; }
+  .chave { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; cursor: pointer; }
+  .chave input { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 999px; margin: 0;
+                 background: rgba(255,255,255,.16); position: relative; cursor: pointer; transition: background .15s; flex: none; }
+  .chave input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+                        background: #fff; transition: transform .15s; }
+  .chave input:checked { background: #6f95f2; }
+  .chave input:checked::after { transform: translateX(14px); }
+  #tom { background: linear-gradient(90deg, #f55, #fb4, #ef5, #5e8, #4cf, #77f, #d6f, #f55); border-radius: 999px; height: 6px;
+         appearance: none; -webkit-appearance: none; margin-top: 8px; }
+  #tom::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
+  #tom::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
+  .botoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+  .botao { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.9); background: rgba(255,255,255,.08);
+           border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .botao:hover { background: rgba(255,255,255,.15); }
+  .botao.perigo { color: #ffb4b4; }
+  .nota { font-size: 11.5px; color: rgba(255,255,255,.42); margin: 2px 0 4px; }
+  #arquivo { display: none; }
 </style>
 </head>
 <body>
 <canvas id="bolha"></canvas>
 <div id="erro">Este navegador não conseguiu iniciar o WebGPU/WebGL2.<br>Tente o Chrome ou o Edge atualizados.</div>
+
+<div id="barra" class="ui">
+  <button id="btn-tela" class="icone vidro" title="Tela cheia (F)" aria-label="Tela cheia">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button id="btn-ocultar" class="icone vidro" title="Esconder interface (H)" aria-label="Esconder interface">
+    <svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 5 9 7 0 .9-.7 2.3-2 3.6M6.4 6.5C4.2 8 3 10.4 3 12c0 2 4 7 9 7 1.6 0 3.1-.5 4.4-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+  </button>
+  <button id="btn-config" class="icone vidro" title="Configurações" aria-label="Configurações" aria-pressed="false" aria-controls="painel">
+    <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+</div>
+
+<button id="mostrar" class="ui icone vidro" title="Mostrar interface (H)" aria-label="Mostrar interface">
+  <svg viewBox="0 0 24 24"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
+
+<aside id="painel" class="ui vidro" hidden aria-label="Configurações">
+  <h2>Predefinições</h2>
+  <div class="botoes" id="predefinicoes"></div>
+
+  <h2>Bolha</h2>
+  <div data-slider="size" data-label="Tamanho" data-min="0.4" data-max="1.8" data-step="0.01" data-fmt="x"></div>
+  <div data-slider="viscosity" data-label="Viscosidade" data-min="0.2" data-max="3" data-step="0.01" data-fmt="x"></div>
+  <div data-slider="jelly" data-label="Gelatina (tremor)" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
+  <div data-slider="deform" data-label="Deformação pelas forças" data-min="0" data-max="3" data-step="0.01" data-fmt="x"></div>
+  <div data-slider="bounce" data-label="Quique nas bordas" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+  <div data-check="wrap" data-label="Atravessar as bordas"></div>
+
+  <h2>Forças</h2>
+  <div data-check="pointer_on" data-label="Gravidade do mouse / dedo"></div>
+  <div data-slider="pointer_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="pointer_on"></div>
+  <div data-check="repel" data-label="Repelir em vez de atrair" data-sub="pointer_on"></div>
+  <div data-check="tilt_on" data-label="Inclinação (acelerômetro)"></div>
+  <div data-slider="tilt_g" data-label="Força" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="tilt_on"></div>
+  <p class="nota" id="nota-sensor">Sem acelerômetro neste aparelho.</p>
+  <div data-check="motion_on" data-label="Reagir ao movimento"></div>
+  <div data-slider="motion_gain" data-label="Força" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="motion_on"></div>
+  <div data-check="auto" data-label="Dança automática antes de mexer"></div>
+
+  <h2>Câmera</h2>
+  <div data-check="camera" data-label="Usar câmera"></div>
+  <div data-check="reflect" data-label="Refletir câmera / fundo no cromo"></div>
+
+  <h2>Aparência</h2>
+  <div data-slider="tint" data-label="Cor do metal" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
+  <div class="linha sub" data-sub-of="tint"><label for="tom">Tom</label><output></output><input type="range" id="tom" min="0" max="1" step="0.005"></div>
+  <div data-slider="iridescence" data-label="Arco-íris na borda" data-min="0" data-max="4" data-step="0.01" data-fmt="x"></div>
+
+  <h2>Fundo</h2>
+  <p class="nota" id="nota-fundo">Uma foto ou vídeo seu, guardado só neste navegador.</p>
+  <div class="botoes">
+    <button class="botao" id="btn-arquivo">Escolher foto ou vídeo</button>
+    <button class="botao perigo" id="btn-remover" hidden>Remover</button>
+  </div>
+  <input type="file" id="arquivo" accept="image/*,video/*">
+  <div data-slider="bg_bright" data-label="Brilho do fundo" data-min="0" data-max="2" data-step="0.01" data-fmt="%"></div>
+
+  <h2></h2>
+  <div class="botoes"><button class="botao" id="btn-padrao">Restaurar padrão</button></div>
+</aside>
+
 <script type="module">
   try {
     await import('./camera.js');
@@ -22,6 +145,7 @@
     console.error(e);
     document.getElementById('erro').style.display = 'grid';
   }
+  await import('./ui.js');
 </script>
 </body>
 </html>

@@ -15,6 +15,8 @@ pub struct State {
     /// Movement, 0..1, quantised so the HUD only rebuilds when it visibly changes.
     energy: f32,
     source: u8,
+    /// The page's "esconder interface" button.
+    hidden: bool,
 }
 
 fn ink() -> Color {
@@ -63,18 +65,20 @@ fn hud(s: &State) -> El {
 }
 
 fn view(s: &State, _cx: &mut Cx<State>) -> El {
-    el().key("stage").w_full().h_full().fill(Color::BLACK)
-        .child(effect(gfx::BUBBLE).key("bubble").w_full().h_full().absolute(0.0, 0.0))
-        .child(hud(s).absolute(0.0, 0.0))
+    let stage = el().key("stage").w_full().h_full().fill(Color::BLACK)
+        .child(effect(gfx::BUBBLE).key("bubble").w_full().h_full().absolute(0.0, 0.0));
+    if s.hidden { stage } else { stage.child(hud(s).absolute(0.0, 0.0)) }
 }
 
 fn poll(s: &mut State, _t: f64, _tx: &mut Tx) -> bool {
     let (energy, _) = input::HUD.get();
     let source = input::INPUT.with_borrow(|i| i.source);
+    let hidden = input::UI_HIDDEN.get();
     let q = (energy * 40.0).round() / 40.0;
-    let changed = q != s.energy || source != s.source;
+    let changed = q != s.energy || source != s.source || hidden != s.hidden;
     s.energy = q;
     s.source = source;
+    s.hidden = hidden;
     changed
 }
 
@@ -128,6 +132,40 @@ mod web {
     #[wasm_bindgen]
     pub fn bolha_tilt(x: f32, y: f32) {
         super::input::set_tilt([x, y]);
+    }
+
+    /// Stop reflecting a frame (camera turned off and no background picture).
+    #[wasm_bindgen]
+    pub fn bolha_frame_clear() {
+        super::input::clear_frame();
+    }
+
+    /// The settings panel's values, in the order of `input::Config`.
+    #[wasm_bindgen]
+    pub fn bolha_config(values: &[f32]) {
+        super::input::set_config(values);
+    }
+
+    /// A background picture (RGBA8, `w` × `h`), cropped to the stage's aspect.
+    #[wasm_bindgen]
+    pub fn bolha_bg(rgba: &[u8], w: u32, h: u32) {
+        super::input::set_background(rgba, w, h);
+    }
+
+    #[wasm_bindgen]
+    pub fn bolha_bg_clear() {
+        super::input::clear_background();
+    }
+
+    /// Show (true) or hide (false) the HUD.
+    #[wasm_bindgen]
+    pub fn bolha_ui(visible: bool) {
+        super::input::UI_HIDDEN.set(!visible);
+    }
+
+    #[wasm_bindgen]
+    pub fn bolha_config_len() -> u32 {
+        super::input::CONFIG_LEN as u32
     }
 
     #[wasm_bindgen]

@@ -1,0 +1,341 @@
+// The page's own interface: full screen, hiding the interface, the settings panel (saved in
+// localStorage) and a background photo or video (saved in IndexedDB, so it never leaves this
+// browser and needs no hosting). Runs after camera.js has started the app.
+import { bolha_config, bolha_config_len, bolha_ui, bolha_bg, bolha_bg_clear, bolha_frame, bolha_frame_clear, bolha_cam_size } from './app.js';
+
+const $ = (s) => document.querySelector(s);
+
+// ---- Settings --------------------------------------------------------------------------------
+
+// Order matters: it is the order `input::Config` reads them in (src/input.rs).
+const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointer_on', 'pointer_g', 'repel',
+    'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright'];
+const DEFAULTS = {
+    size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
+    pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
+    motion_on: true, motion_gain: 1, auto: true,
+    hue: 0.9, tint: 0, iridescence: 1, reflect: true, bg_bright: 0.8,
+    camera: true,
+};
+const PRESETS = {
+    'Mercúrio': {},
+    'Ouro': { tint: 0.85, hue: 0.9, iridescence: 0.6 },
+    'Gelatina': { jelly: 3, viscosity: 2.2, deform: 2.2, bounce: 0.6, tint: 0.55, hue: 0.42, iridescence: 2 },
+    'Bola de borracha': { viscosity: 0.35, bounce: 0.95, jelly: 1.6, deform: 0.6 },
+    'Sem atrito': { viscosity: 0.2, bounce: 0.85, wrap: true, deform: 1.4 },
+    'Fugitiva': { repel: true, pointer_g: 1.6, bounce: 0.6 },
+    'Ímã forte': { pointer_g: 3.5, deform: 2.6, viscosity: 0.8 },
+};
+
+if (bolha_config_len() !== ORDER.length) console.warn('Bolha: a lista de configurações não bate com o app.');
+
+let cfg = { ...DEFAULTS };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('bolha.config') || '{}')); } catch {}
+
+function send() {
+    bolha_config(new Float32Array(ORDER.map((k) => +cfg[k])));
+}
+let saveTimer = 0;
+function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => localStorage.setItem('bolha.config', JSON.stringify(cfg)), 250);
+}
+
+const fmt = {
+    x: (v) => `${(+v).toFixed(2)}×`,
+    '%': (v) => `${Math.round(v * 100)}%`,
+};
+
+// Build the controls from the data-* placeholders in index.html.
+const controls = {};
+for (const el of document.querySelectorAll('[data-slider]')) {
+    const key = el.dataset.slider;
+    el.className = 'linha' + (el.dataset.sub ? ' sub' : '');
+    const id = 'c-' + key;
+    el.innerHTML = `<label for="${id}"></label><output></output><input type="range" id="${id}">`;
+    el.querySelector('label').textContent = el.dataset.label;
+    const input = el.querySelector('input');
+    Object.assign(input, { min: el.dataset.min, max: el.dataset.max, step: el.dataset.step });
+    const out = el.querySelector('output');
+    const show = () => { out.textContent = fmt[el.dataset.fmt](input.value); };
+    input.addEventListener('input', () => { cfg[key] = +input.value; show(); changed(); });
+    controls[key] = { row: el, set: (v) => { input.value = v; show(); } };
+}
+for (const el of document.querySelectorAll('[data-check]')) {
+    const key = el.dataset.check;
+    const row = document.createElement('label');
+    row.className = 'chave' + (el.dataset.sub ? ' linha sub' : '');
+    if (el.dataset.sub) row.dataset.sub = el.dataset.sub;
+    const span = document.createElement('span');
+    span.textContent = el.dataset.label;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    row.append(span, input);
+    el.replaceWith(row);
+    input.addEventListener('change', () => {
+        cfg[key] = input.checked;
+        if (key === 'camera') cfg.camera ? window.bolhaStartCamera?.() : window.bolhaStopCamera?.();
+        changed();
+    });
+    controls[key] = { row, set: (v) => { input.checked = !!v; } };
+}
+// The hue slider, with its rainbow track.
+{
+    const input = $('#tom'), out = input.parentElement.querySelector('output');
+    input.addEventListener('input', () => { cfg.hue = +input.value; out.textContent = ''; changed(); });
+    controls.hue = { row: input.parentElement, set: (v) => { input.value = v; } };
+}
+
+// Sub-options fade out when what they belong to is off.
+function refreshSubs() {
+    for (const el of document.querySelectorAll('[data-sub]')) {
+        el.classList.toggle('off', !cfg[el.dataset.sub]);
+    }
+    const hueRow = $('[data-sub-of="tint"]');
+    hueRow.classList.toggle('off', cfg.tint < 0.02);
+}
+
+function applyAll() {
+    for (const [k, c] of Object.entries(controls)) c.set(cfg[k]);
+    refreshSubs();
+    send();
+}
+
+function changed() {
+    refreshSubs();
+    send();
+    save();
+    if (cfg.reflect) pushReflection();
+}
+
+for (const [name, values] of Object.entries(PRESETS)) {
+    const b = document.createElement('button');
+    b.className = 'botao';
+    b.textContent = name;
+    b.addEventListener('click', () => {
+        const camera = cfg.camera;
+        cfg = { ...DEFAULTS, ...values, camera };
+        applyAll();
+        save();
+    });
+    $('#predefinicoes').append(b);
+}
+$('#btn-padrao').addEventListener('click', () => {
+    const camera = cfg.camera;
+    cfg = { ...DEFAULTS, camera };
+    applyAll();
+    save();
+});
+
+// The HUD's "ativar câmera" button turns the switch on too; without a camera, reflect the background.
+addEventListener('bolha-camera', (e) => {
+    if (e.detail === 'camera' && !cfg.camera) {
+        cfg.camera = true;
+        controls.camera.set(true);
+        save();
+    }
+    if (e.detail !== 'camera') pushReflection();
+});
+
+// Say so when there's no accelerometer (hidden as soon as one reports).
+const notaSensor = $('#nota-sensor');
+notaSensor.hidden = false;
+addEventListener('devicemotion', (e) => {
+    if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) notaSensor.hidden = true;
+}, { once: false, passive: true });
+if (typeof DeviceMotionEvent !== 'undefined' && 'ontouchstart' in window) notaSensor.textContent = 'Toque na tela uma vez para liberar o sensor.';
+
+applyAll();
+
+// ---- Buttons ---------------------------------------------------------------------------------
+
+const painel = $('#painel'), btnConfig = $('#btn-config');
+function togglePanel(open = painel.hidden) {
+    painel.hidden = !open;
+    btnConfig.setAttribute('aria-pressed', String(open));
+}
+btnConfig.addEventListener('click', () => togglePanel());
+
+const btnTela = $('#btn-tela');
+const fsEl = document.documentElement;
+const canFs = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+if (!canFs) btnTela.hidden = true;
+function toggleFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+        (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl, { navigationUI: 'hide' })?.catch?.(() => {});
+    }
+}
+btnTela.addEventListener('click', toggleFullscreen);
+function fsIcon() {
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    btnTela.querySelector('path').setAttribute('d', on
+        ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
+        : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+    btnTela.title = on ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+}
+document.addEventListener('fullscreenchange', fsIcon);
+document.addEventListener('webkitfullscreenchange', fsIcon);
+
+// Hiding the interface hides Rune's HUD too; a faint eye wakes up when you move or tap.
+let wakeTimer = 0;
+function setHidden(hidden) {
+    document.body.classList.toggle('oculto', hidden);
+    bolha_ui(!hidden);
+    if (hidden) wake();
+}
+function wake() {
+    document.body.classList.add('acordado');
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => document.body.classList.remove('acordado'), 2200);
+}
+$('#btn-ocultar').addEventListener('click', () => setHidden(true));
+$('#mostrar').addEventListener('click', () => setHidden(false));
+addEventListener('pointermove', () => { if (document.body.classList.contains('oculto')) wake(); }, { passive: true });
+addEventListener('pointerdown', () => { if (document.body.classList.contains('oculto')) wake(); }, { passive: true });
+
+addEventListener('keydown', (e) => {
+    if (e.target.matches?.('input, textarea')) return;
+    if (e.key === 'h' || e.key === 'H') setHidden(!document.body.classList.contains('oculto'));
+    else if ((e.key === 'f' || e.key === 'F') && canFs) toggleFullscreen();
+    else if (e.key === 'Escape' && !painel.hidden) togglePanel(false);
+});
+
+// ---- Background photo / video (IndexedDB) ----------------------------------------------------
+
+function db() {
+    return new Promise((resolve, reject) => {
+        const r = indexedDB.open('bolha', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('midia');
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+    });
+}
+async function dbDo(mode, fn) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+        const tx = d.transaction('midia', mode);
+        const req = fn(tx.objectStore('midia'));
+        tx.oncomplete = () => resolve(req && req.result);
+        tx.onerror = () => reject(tx.error);
+    });
+}
+const dbGet = (k) => dbDo('readonly', (s) => s.get(k));
+const dbPut = (k, v) => dbDo('readwrite', (s) => s.put(v, k));
+const dbDel = (k) => dbDo('readwrite', (s) => s.delete(k));
+
+const [CW, CH] = Array.from(bolha_cam_size());
+const bgCanvas = document.createElement('canvas');
+const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+const reflCanvas = document.createElement('canvas');
+reflCanvas.width = CW; reflCanvas.height = CH;
+const reflCtx = reflCanvas.getContext('2d', { willReadFrequently: true });
+
+let media = null;        // <img> or <video>
+let mediaUrl = null;
+let isVideo = false;
+
+function mediaSize() {
+    return isVideo ? [media.videoWidth, media.videoHeight] : [media.naturalWidth, media.naturalHeight];
+}
+function drawCover(ctx, w, h) {
+    const [mw, mh] = mediaSize();
+    if (!mw || !mh) return false;
+    const s = Math.max(w / mw, h / mh);
+    const sw = w / s, sh = h / s;
+    ctx.drawImage(media, (mw - sw) / 2, (mh - sh) / 2, sw, sh, 0, 0, w, h);
+    return true;
+}
+function pushBg() {
+    if (!media) return;
+    // Cropped to the screen's shape, at a size that's sharp for stills and cheap for video.
+    const a = innerWidth / Math.max(1, innerHeight);
+    const long = isVideo ? 720 : Math.min(2048, Math.round(Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2)));
+    const w = Math.max(1, Math.round(a >= 1 ? long : long * a));
+    const h = Math.max(1, Math.round(a >= 1 ? long / a : long));
+    if (bgCanvas.width !== w || bgCanvas.height !== h) { bgCanvas.width = w; bgCanvas.height = h; }
+    if (!drawCover(bgCtx, w, h)) return;
+    const d = bgCtx.getImageData(0, 0, w, h).data;
+    bolha_bg(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), w, h);
+    pushReflection();
+}
+// Without a live camera, the chrome reflects the background instead.
+function pushReflection() {
+    if (!media || window.bolhaCameraMode?.() === 'camera') return;
+    if (!drawCover(reflCtx, CW, CH)) return;
+    const d = reflCtx.getImageData(0, 0, CW, CH).data;
+    bolha_frame(new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+}
+
+let lastVideoPush = 0;
+function videoLoop(now) {
+    if (!media || !isVideo) return;
+    if (now - lastVideoPush > 1000 / 30 && media.readyState >= 2) {
+        lastVideoPush = now;
+        pushBg();
+    }
+    requestAnimationFrame(videoLoop);
+}
+
+async function showMedia(blob) {
+    clearMedia(false);
+    mediaUrl = URL.createObjectURL(blob);
+    isVideo = blob.type.startsWith('video/');
+    if (isVideo) {
+        const v = document.createElement('video');
+        Object.assign(v, { muted: true, loop: true, playsInline: true, autoplay: true, src: mediaUrl });
+        v.setAttribute('playsinline', '');
+        media = v;
+        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(v.error); });
+        await v.play().catch(() => {});
+        requestAnimationFrame(videoLoop);
+    } else {
+        const img = new Image();
+        img.src = mediaUrl;
+        await img.decode();
+        media = img;
+    }
+    pushBg();
+    $('#btn-remover').hidden = false;
+    $('#nota-fundo').textContent = isVideo ? 'Vídeo guardado só neste navegador.' : 'Foto guardada só neste navegador.';
+}
+function clearMedia(forget = true) {
+    if (media && isVideo) media.pause();
+    media = null;
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    mediaUrl = null;
+    bolha_bg_clear();
+    if (window.bolhaCameraMode?.() !== 'camera') bolha_frame_clear();
+    if (forget) {
+        dbDel('fundo').catch(() => {});
+        $('#btn-remover').hidden = true;
+        $('#nota-fundo').textContent = 'Uma foto ou vídeo seu, guardado só neste navegador.';
+    }
+}
+
+$('#btn-arquivo').addEventListener('click', () => $('#arquivo').click());
+$('#arquivo').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+        await showMedia(file);
+        // Ask the browser not to evict it under storage pressure, then keep it.
+        navigator.storage?.persist?.().catch(() => {});
+        await dbPut('fundo', file);
+    } catch (err) {
+        console.warn('Bolha: não deu para usar esse arquivo.', err);
+        $('#nota-fundo').textContent = 'Não deu para abrir esse arquivo (ou ele é grande demais para guardar).';
+    }
+});
+$('#btn-remover').addEventListener('click', () => clearMedia(true));
+
+let resizeTimer = 0;
+addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (media && !isVideo) pushBg(); }, 150);
+});
+
+// Bring back the saved background, if any.
+dbGet('fundo').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: fundo salvo indisponível.', err));

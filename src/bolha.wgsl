@@ -9,12 +9,15 @@ struct U {
     misc: vec4<f32>,      // energy, camera weight, srgb encode, unit (device px per stage unit)
     modes: vec4<f32>,
     phases: vec4<f32>,
-    lobes: array<vec4<f32>, 6>, // xy device px, radius device px
+    look: vec4<f32>,      // chrome tint hue, tint amount, iridescence, background on
+    bgp: vec4<f32>,       // background brightness
+    lobes: array<vec4<f32>, 8>, // xy device px, radius device px
 };
 
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var cam: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var bgtex: texture_2d<f32>;
 
 struct VO { @builtin(position) pos: vec4<f32> };
 
@@ -49,7 +52,7 @@ fn sdf(p: vec2<f32>) -> f32 {
     let fade = smoothstep(r * 0.2, r * 0.85, len);
     var s = len - r * (1.0 + (w - 1.0) * fade);
     let k = r * 0.42;
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 8; i++) {
         let l = u.lobes[i];
         if (l.z > 0.5) {
             s = smin(s, length(p - l.xy) - l.z, k);
@@ -137,6 +140,9 @@ fn hue(h: f32) -> vec3<f32> {
     let fromc = (p - (u.rect.xy + u.rect.zw * 0.5)) / unit;
     var bg = mix(vec3<f32>(0.012, 0.014, 0.022), vec3<f32>(0.0, 0.0, 0.0), smoothstep(0.1, 1.0, length(fromc)));
     bg += vec3<f32>(0.004, 0.006, 0.014) * (1.0 - st.y);
+    // Or the person's own picture / video, already cropped to the stage by the page.
+    let picture = to_linear(textureSampleLevel(bgtex, samp, clamp(st, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb) * u.bgp.x;
+    bg = select(bg, picture, u.look.w > 0.5);
 
     let s = sdf(p);
 
@@ -172,11 +178,13 @@ fn hue(h: f32) -> vec3<f32> {
     env = mix(env, camera(refl) + env * 0.25, camw * 0.85);
 
     // Chrome: high, slightly cool reflectance, rising to white at grazing angles.
-    let f0 = vec3<f32>(0.78, 0.80, 0.84);
+    // Tinted metals (gold, copper, rose...) when the settings ask for it.
+    let tint = mix(vec3<f32>(1.0), 0.35 + 0.75 * hue(u.look.x), u.look.y);
+    let f0 = vec3<f32>(0.78, 0.80, 0.84) * tint;
     let fres = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - ndv, 5.0);
     var col = env * fres;
     // Thin-film colour where the surface bends hardest, more of it when things move.
-    let film = (1.0 - ndv) * (0.08 + 0.25 * energy);
+    let film = clamp((1.0 - ndv) * (0.08 + 0.25 * energy) * u.look.z, 0.0, 1.0);
     col = mix(col, col * hue(ndv * 1.3 + u.body.w * 0.05) * 1.6, film);
     // Contact darkening right at the rim.
     col *= mix(0.55, 1.0, smoothstep(0.0, 0.08, ndv));
