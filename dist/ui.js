@@ -109,7 +109,7 @@ const fmt = {
 const controls = {};
 for (const el of document.querySelectorAll('[data-slider]')) {
     const key = el.dataset.slider;
-    el.className = 'linha' + (el.dataset.sub ? ' sub' : '');
+    el.className = 'row' + (el.dataset.sub ? ' sub' : '');
     const id = 'c-' + key;
     el.innerHTML = `<label for="${id}"></label><output></output><input type="range" id="${id}">`;
     el.querySelector('label').textContent = el.dataset.label;
@@ -123,7 +123,7 @@ for (const el of document.querySelectorAll('[data-slider]')) {
 for (const el of document.querySelectorAll('[data-check]')) {
     const key = el.dataset.check;
     const row = document.createElement('label');
-    row.className = 'chave' + (el.dataset.sub ? ' linha sub' : '');
+    row.className = 'switch' + (el.dataset.sub ? ' row sub' : '');
     if (el.dataset.sub) row.dataset.sub = el.dataset.sub;
     const span = document.createElement('span');
     span.textContent = el.dataset.label;
@@ -140,7 +140,7 @@ for (const el of document.querySelectorAll('[data-check]')) {
 }
 // The hue slider, with its rainbow track.
 {
-    const input = $('#tom'), out = input.parentElement.querySelector('output');
+    const input = $('#hue'), out = input.parentElement.querySelector('output');
     input.addEventListener('input', () => { cfg.hue = +input.value; out.textContent = ''; changed(); });
     controls.hue = { row: input.parentElement, set: (v) => { input.value = v; } };
 }
@@ -169,7 +169,7 @@ function changed() {
 
 for (const [name, values] of Object.entries(PRESETS)) {
     const b = document.createElement('button');
-    b.className = 'botao';
+    b.className = 'pill';
     b.textContent = name;
     b.addEventListener('click', () => {
         const look = Object.fromEntries(['filters_on', ...FILTER_KEYS, ...SHAPE_KEYS].map((k) => [k, cfg[k]]));
@@ -177,11 +177,11 @@ for (const [name, values] of Object.entries(PRESETS)) {
         applyAll();
         save();
     });
-    $('#predefinicoes').append(b);
+    $('#presets').append(b);
 }
 for (const [name, values] of Object.entries(LOOKS)) {
     const b = document.createElement('button');
-    b.className = 'botao';
+    b.className = 'pill';
     b.textContent = name;
     b.addEventListener('click', () => {
         for (const k of FILTER_KEYS) cfg[k] = DEFAULTS[k];
@@ -191,8 +191,8 @@ for (const [name, values] of Object.entries(LOOKS)) {
     });
     $('#looks').append(b);
 }
-$('#btn-juntar').addEventListener('click', () => bolha_gather());
-$('#btn-padrao').addEventListener('click', () => {
+$('#btn-gather').addEventListener('click', () => bolha_gather());
+$('#btn-defaults').addEventListener('click', () => {
     cfg = { ...DEFAULTS, ...kept() };
     applyAll();
     save();
@@ -210,41 +210,44 @@ addEventListener('bolha-camera', (e) => {
 });
 
 // Say so when there's no accelerometer (hidden as soon as one reports).
-const notaSensor = $('#nota-sensor');
-notaSensor.hidden = false;
+const sensorNote = $('#sensor-note');
+sensorNote.hidden = false;
 addEventListener('devicemotion', (e) => {
-    if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) notaSensor.hidden = true;
+    if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) sensorNote.hidden = true;
 }, { once: false, passive: true });
-if (typeof DeviceMotionEvent !== 'undefined' && 'ontouchstart' in window) notaSensor.textContent = 'Tap the screen once to enable the sensor.';
+if (typeof DeviceMotionEvent !== 'undefined' && 'ontouchstart' in window) sensorNote.textContent = 'Tap the screen once to enable the sensor.';
 
 applyAll();
 
 // ---- Buttons ---------------------------------------------------------------------------------
 
-const painel = $('#painel'), btnConfig = $('#btn-config');
-function togglePanel(open = painel.hidden) {
-    painel.hidden = !open;
+const panel = $('#panel'), btnConfig = $('#btn-config');
+function togglePanel(open = panel.hidden) {
+    panel.hidden = !open;
     btnConfig.setAttribute('aria-pressed', String(open));
 }
 btnConfig.addEventListener('click', () => togglePanel());
 
 // Tabs: one section at a time, and the panel reopens on the last one used.
-const abaBtns = [...document.querySelectorAll('.aba-btn')];
-const abas = [...document.querySelectorAll('section.aba')];
+const tabBtns = [...document.querySelectorAll('.tab-btn')];
+const tabs = [...document.querySelectorAll('section.tab')];
 function showTab(name) {
-    if (!abas.some((s) => s.dataset.aba === name)) name = 'geral';
-    for (const b of abaBtns) b.setAttribute('aria-selected', String(b.dataset.aba === name));
-    for (const s of abas) s.hidden = s.dataset.aba !== name;
-    $('.conteudo').scrollTop = 0;
-    try { localStorage.setItem('bolha.aba', name); } catch {}
+    if (!tabs.some((s) => s.dataset.tab === name)) name = 'general';
+    for (const b of tabBtns) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    for (const s of tabs) s.hidden = s.dataset.tab !== name;
+    $('.content').scrollTop = 0;
+    try { localStorage.setItem('bolha.tab', name); } catch {}
 }
-for (const b of abaBtns) b.addEventListener('click', () => showTab(b.dataset.aba));
-showTab(localStorage.getItem('bolha.aba') || 'geral');
+for (const b of tabBtns) b.addEventListener('click', () => showTab(b.dataset.tab));
+// The last tab used to be saved under its Portuguese name.
+const OLD_TABS = { geral: 'general', forma: 'shape', gotas: 'drops', forcas: 'forces', som: 'sound', visual: 'visual' };
+showTab(localStorage.getItem('bolha.tab') || OLD_TABS[localStorage.getItem('bolha.aba')] || 'general');
+try { localStorage.removeItem('bolha.aba'); } catch {}
 
-const btnTela = $('#btn-tela');
+const btnFullscreen = $('#btn-fullscreen');
 const fsEl = document.documentElement;
 const canFs = document.fullscreenEnabled || document.webkitFullscreenEnabled;
-if (!canFs) btnTela.hidden = true;
+if (!canFs) btnFullscreen.hidden = true;
 function toggleFullscreen() {
     if (document.fullscreenElement || document.webkitFullscreenElement) {
         (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -252,13 +255,13 @@ function toggleFullscreen() {
         (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl, { navigationUI: 'hide' })?.catch?.(() => {});
     }
 }
-btnTela.addEventListener('click', toggleFullscreen);
+btnFullscreen.addEventListener('click', toggleFullscreen);
 function fsIcon() {
     const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    btnTela.querySelector('path').setAttribute('d', on
+    btnFullscreen.querySelector('path').setAttribute('d', on
         ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
         : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
-    btnTela.title = on ? 'Exit full screen (F)' : 'Full screen (F)';
+    btnFullscreen.title = on ? 'Exit full screen (F)' : 'Full screen (F)';
 }
 document.addEventListener('fullscreenchange', fsIcon);
 document.addEventListener('webkitfullscreenchange', fsIcon);
@@ -266,33 +269,44 @@ document.addEventListener('webkitfullscreenchange', fsIcon);
 // Hiding the interface hides Rune's HUD too; a faint eye wakes up when you move or tap.
 let wakeTimer = 0;
 function setHidden(hidden) {
-    document.body.classList.toggle('oculto', hidden);
+    document.body.classList.toggle('ui-hidden', hidden);
     bolha_ui(!hidden);
     if (hidden) wake();
 }
 function wake() {
-    document.body.classList.add('acordado');
+    document.body.classList.add('awake');
     clearTimeout(wakeTimer);
-    wakeTimer = setTimeout(() => document.body.classList.remove('acordado'), 2200);
+    wakeTimer = setTimeout(() => document.body.classList.remove('awake'), 2200);
 }
-$('#btn-ocultar').addEventListener('click', () => setHidden(true));
-$('#mostrar').addEventListener('click', () => setHidden(false));
-addEventListener('pointermove', () => { if (document.body.classList.contains('oculto')) wake(); }, { passive: true });
-addEventListener('pointerdown', () => { if (document.body.classList.contains('oculto')) wake(); }, { passive: true });
+$('#btn-hide').addEventListener('click', () => setHidden(true));
+$('#btn-show').addEventListener('click', () => setHidden(false));
+addEventListener('pointermove', () => { if (document.body.classList.contains('ui-hidden')) wake(); }, { passive: true });
+addEventListener('pointerdown', () => { if (document.body.classList.contains('ui-hidden')) wake(); }, { passive: true });
 
 addEventListener('keydown', (e) => {
     if (e.target.matches?.('input, textarea')) return;
-    if (e.key === 'h' || e.key === 'H') setHidden(!document.body.classList.contains('oculto'));
+    if (e.key === 'h' || e.key === 'H') setHidden(!document.body.classList.contains('ui-hidden'));
     else if ((e.key === 'f' || e.key === 'F') && canFs) toggleFullscreen();
-    else if (e.key === 'Escape' && !painel.hidden) togglePanel(false);
+    else if (e.key === 'Escape' && !panel.hidden) togglePanel(false);
 });
 
 // ---- Background photo / video (IndexedDB) ----------------------------------------------------
 
 function db() {
     return new Promise((resolve, reject) => {
-        const r = indexedDB.open('bolha', 1);
-        r.onupgradeneeded = () => r.result.createObjectStore('midia');
+        const r = indexedDB.open('bolha', 2);
+        r.onupgradeneeded = () => {
+            const d = r.result;
+            const store = d.createObjectStore('media');
+            // Version 1 kept the files in 'midia' under Portuguese keys: move them over.
+            if (!d.objectStoreNames.contains('midia')) return;
+            const KEYS = { fundo: 'background', forma: 'shape' };
+            r.transaction.objectStore('midia').openCursor().onsuccess = (e) => {
+                const c = e.target.result;
+                if (c) { store.put(c.value, KEYS[c.key] || c.key); c.continue(); }
+                else d.deleteObjectStore('midia');
+            };
+        };
         r.onsuccess = () => resolve(r.result);
         r.onerror = () => reject(r.error);
     });
@@ -300,8 +314,8 @@ function db() {
 async function dbDo(mode, fn) {
     const d = await db();
     return new Promise((resolve, reject) => {
-        const tx = d.transaction('midia', mode);
-        const req = fn(tx.objectStore('midia'));
+        const tx = d.transaction('media', mode);
+        const req = fn(tx.objectStore('media'));
         tx.oncomplete = () => resolve(req && req.result);
         tx.onerror = () => reject(tx.error);
     });
@@ -383,8 +397,8 @@ async function showMedia(blob) {
         media = img;
     }
     pushBg();
-    $('#btn-remover').hidden = false;
-    $('#nota-fundo').textContent = isVideo ? 'Video stored only in this browser.' : 'Photo stored only in this browser.';
+    $('#btn-remove-bg').hidden = false;
+    $('#bg-note').textContent = isVideo ? 'Video stored only in this browser.' : 'Photo stored only in this browser.';
 }
 function clearMedia(forget = true) {
     if (audio.current() === 'video') audio.stop();
@@ -395,14 +409,14 @@ function clearMedia(forget = true) {
     bolha_bg_clear();
     if (window.bolhaCameraMode?.() !== 'camera') bolha_frame_clear();
     if (forget) {
-        dbDel('fundo').catch(() => {});
-        $('#btn-remover').hidden = true;
-        $('#nota-fundo').textContent = 'A photo or video of yours, stored only in this browser.';
+        dbDel('background').catch(() => {});
+        $('#btn-remove-bg').hidden = true;
+        $('#bg-note').textContent = 'A photo or video of yours, stored only in this browser.';
     }
 }
 
-$('#btn-arquivo').addEventListener('click', () => $('#arquivo').click());
-$('#arquivo').addEventListener('change', async (e) => {
+$('#btn-bg-file').addEventListener('click', () => $('#bg-file').click());
+$('#bg-file').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
@@ -410,13 +424,13 @@ $('#arquivo').addEventListener('change', async (e) => {
         await showMedia(file);
         // Ask the browser not to evict it under storage pressure, then keep it.
         navigator.storage?.persist?.().catch(() => {});
-        await dbPut('fundo', file);
+        await dbPut('background', file);
     } catch (err) {
         console.warn('Bolha: could not use that file.', err);
-        $('#nota-fundo').textContent = 'Could not open that file (or it is too large to store).';
+        $('#bg-note').textContent = 'Could not open that file (or it is too large to store).';
     }
 });
-$('#btn-remover').addEventListener('click', () => clearMedia(true));
+$('#btn-remove-bg').addEventListener('click', () => clearMedia(true));
 
 let resizeTimer = 0;
 addEventListener('resize', () => {
@@ -425,27 +439,27 @@ addEventListener('resize', () => {
 });
 
 // Bring back the saved background, if any.
-dbGet('fundo').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: saved background unavailable.', err));
+dbGet('background').then((blob) => { if (blob) return showMedia(blob); }).catch((err) => console.warn('Bolha: saved background unavailable.', err));
 
 // ---- Sound -----------------------------------------------------------------------------------
 
-const fonteBtns = [...document.querySelectorAll('#fonte-som .opcao')];
-const notaSom = $('#nota-som');
+const sourceBtns = [...document.querySelectorAll('#sound-source .option')];
+const soundNote = $('#sound-note');
 const SOURCE_NOTE = {
     off: 'Choose where the sound comes from.',
     mic: 'Listening to the microphone.',
     system: 'Listening to the shared sound. To stop, choose Off.',
     video: 'Listening to the background video (with sound).',
 };
-if (!audio.canSystem) fonteBtns.find((b) => b.dataset.value === 'system').hidden = true;
-if (!audio.canMic) fonteBtns.find((b) => b.dataset.value === 'mic').hidden = true;
+if (!audio.canSystem) sourceBtns.find((b) => b.dataset.value === 'system').hidden = true;
+if (!audio.canMic) sourceBtns.find((b) => b.dataset.value === 'mic').hidden = true;
 
 function showSource(kind, note) {
-    for (const b of fonteBtns) {
+    for (const b of sourceBtns) {
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(b.dataset.value === kind));
     }
-    notaSom.textContent = note || SOURCE_NOTE[kind];
+    soundNote.textContent = note || SOURCE_NOTE[kind];
 }
 async function chooseSource(kind) {
     if (kind === 'off') {
@@ -454,7 +468,7 @@ async function chooseSource(kind) {
         save();
         return showSource('off');
     }
-    notaSom.textContent = kind === 'system' ? 'Pick a tab or the screen and tick "Share audio"…' : 'Asking for access…';
+    soundNote.textContent = kind === 'system' ? 'Pick a tab or the screen and tick "Share audio"…' : 'Asking for access…';
     try {
         await audio.start(kind, () => media);
         cfg.audio_source = kind;
@@ -466,30 +480,30 @@ async function chooseSource(kind) {
         showSource('off', denied ? 'Access denied by the browser.' : (err && err.message) || 'Could not use that source.');
     }
 }
-for (const b of fonteBtns) b.addEventListener('click', () => chooseSource(b.dataset.value));
+for (const b of sourceBtns) b.addEventListener('click', () => chooseSource(b.dataset.value));
 audio.on('state', (kind) => {
     showSource(kind, kind === 'off' && cfg.audio_source !== 'off' ? 'The sound stopped.' : undefined);
     if (kind === 'off' && cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }
 });
 
-const nivel = $('#nivel-som'), batida = $('#batida-som');
+const levelBar = $('#sound-level'), beatDot = $('#beat-dot');
 let beatTimer = 0;
 audio.on('frame', (level) => {
-    if (!painel.hidden) nivel.style.width = `${Math.round(level * 100)}%`;
+    if (!panel.hidden) levelBar.style.width = `${Math.round(level * 100)}%`;
 });
 audio.on('beat', () => {
-    if (painel.hidden) return;
-    batida.classList.add('on');
+    if (panel.hidden) return;
+    beatDot.classList.add('on');
     clearTimeout(beatTimer);
-    beatTimer = setTimeout(() => batida.classList.remove('on'), 90);
+    beatTimer = setTimeout(() => beatDot.classList.remove('on'), 90);
 });
-audio.on('state', (kind) => { if (kind === 'off') nivel.style.width = '0%'; });
+audio.on('state', (kind) => { if (kind === 'off') levelBar.style.width = '0%'; });
 
 // How to follow the beat: on the tempo grid, or on every hit.
-const modoBtns = [...document.querySelectorAll('#modo-batida .opcao')];
-const tempoSom = $('#tempo-som');
+const modeBtns = [...document.querySelectorAll('#beat-mode .option')];
+const tempoNote = $('#sound-tempo');
 function showBeatMode() {
-    for (const b of modoBtns) {
+    for (const b of modeBtns) {
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(b.dataset.value === cfg.audio_beat_mode));
     }
@@ -502,9 +516,9 @@ function tempoText(bpm = 0, locked = false) {
         : 'Pulses on every strong bass hit, even off the tempo.';
     else if (locked && bpm) t = `${Math.round(bpm)} BPM${cfg.audio_beat_mode === 'grid' ? ', following the tempo' : ''}`;
     else t = cfg.audio_beat_mode === 'grid' ? 'Finding the tempo… (following every hit meanwhile)' : 'Listening…';
-    if (t !== lastTempo) { tempoSom.textContent = t; lastTempo = t; }
+    if (t !== lastTempo) { tempoNote.textContent = t; lastTempo = t; }
 }
-for (const b of modoBtns) b.addEventListener('click', () => { cfg.audio_beat_mode = b.dataset.value; showBeatMode(); send(); save(); tempoText(); });
+for (const b of modeBtns) b.addEventListener('click', () => { cfg.audio_beat_mode = b.dataset.value; showBeatMode(); send(); save(); tempoText(); });
 showBeatMode();
 tempoText();
 audio.on('tempo', tempoText);
@@ -512,39 +526,39 @@ audio.on('state', () => tempoText());
 
 // ---- Shape -----------------------------------------------------------------------------------
 
-const tipoBtns = [...document.querySelectorAll('#tipo-forma .opcao')];
-const notaForma = $('#nota-forma');
-const textoForma = $('#texto-forma'), fonteForma = $('#fonte-forma'), negritoForma = $('#negrito-forma');
+const kindBtns = [...document.querySelectorAll('#shape-kind .option')];
+const shapeNote = $('#shape-note');
+const shapeText = $('#shape-text'), shapeFont = $('#shape-font'), shapeBold = $('#shape-bold');
 for (const name of Object.keys(shapes.FONTS)) {
     const o = document.createElement('option');
     o.value = o.textContent = name;
-    fonteForma.append(o);
+    shapeFont.append(o);
 }
 const builtinBtns = Object.keys(shapes.BUILTINS).map((name) => {
     const b = document.createElement('button');
-    b.className = 'botao';
+    b.className = 'pill';
     b.textContent = name;
     b.addEventListener('click', () => { cfg.shape_name = name; shapeChanged(); });
-    $('#forma-builtin').append(b);
+    $('#shape-builtin').append(b);
     return b;
 });
 
 function note(text) {
-    notaForma.hidden = !text;
-    notaForma.textContent = text || '';
+    shapeNote.hidden = !text;
+    shapeNote.textContent = text || '';
 }
 function showShapeUi() {
-    for (const b of tipoBtns) {
+    for (const b of kindBtns) {
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(b.dataset.value === cfg.shape_kind));
     }
-    $('#forma-builtin').hidden = cfg.shape_kind !== 'builtin';
-    $('#forma-texto').hidden = cfg.shape_kind !== 'text';
-    $('#forma-imagem').hidden = cfg.shape_kind !== 'image';
+    $('#shape-builtin').hidden = cfg.shape_kind !== 'builtin';
+    $('#shape-text-box').hidden = cfg.shape_kind !== 'text';
+    $('#shape-image').hidden = cfg.shape_kind !== 'image';
     for (const b of builtinBtns) b.setAttribute('aria-pressed', String(b.textContent === cfg.shape_name));
-    if (document.activeElement !== textoForma) textoForma.value = cfg.shape_text;
-    fonteForma.value = cfg.shape_font;
-    negritoForma.checked = !!cfg.shape_bold;
+    if (document.activeElement !== shapeText) shapeText.value = cfg.shape_text;
+    shapeFont.value = cfg.shape_font;
+    shapeBold.checked = !!cfg.shape_bold;
 }
 
 // Builds the field for the current choice and hands it to the app. Slow steps (fonts, images)
@@ -564,7 +578,7 @@ async function buildShape() {
             if (!cfg.shape_text.trim()) { note('Type some text.'); bolha_shape_clear(); return; }
             f = await shapes.fromText(cfg.shape_text.trim(), cfg.shape_font, cfg.shape_bold);
         } else if (cfg.shape_kind === 'image') {
-            const blob = await dbGet('forma').catch(() => null);
+            const blob = await dbGet('shape').catch(() => null);
             if (!blob) { note('Choose an image. A PNG with transparency or an SVG gives the best outline.'); bolha_shape_clear(); return; }
             f = await shapes.fromImage(blob);
         }
@@ -584,17 +598,17 @@ function shapeChanged(delay = 0) {
     shapeTimer = setTimeout(buildShape, delay);
 }
 
-for (const b of tipoBtns) b.addEventListener('click', () => { cfg.shape_kind = b.dataset.value; shapeChanged(); });
-textoForma.addEventListener('input', () => { cfg.shape_text = textoForma.value; shapeChanged(350); });
-fonteForma.addEventListener('change', () => { cfg.shape_font = fonteForma.value; shapeChanged(); });
-negritoForma.addEventListener('change', () => { cfg.shape_bold = negritoForma.checked; shapeChanged(); });
-$('#btn-forma-arquivo').addEventListener('click', () => $('#arquivo-forma').click());
-$('#arquivo-forma').addEventListener('change', async (e) => {
+for (const b of kindBtns) b.addEventListener('click', () => { cfg.shape_kind = b.dataset.value; shapeChanged(); });
+shapeText.addEventListener('input', () => { cfg.shape_text = shapeText.value; shapeChanged(350); });
+shapeFont.addEventListener('change', () => { cfg.shape_font = shapeFont.value; shapeChanged(); });
+shapeBold.addEventListener('change', () => { cfg.shape_bold = shapeBold.checked; shapeChanged(); });
+$('#btn-shape-file').addEventListener('click', () => $('#shape-file').click());
+$('#shape-file').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     try {
-        await dbPut('forma', file);
+        await dbPut('shape', file);
         navigator.storage?.persist?.().catch(() => {});
     } catch {
         note('Could not store that image.');

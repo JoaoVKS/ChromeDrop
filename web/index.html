@@ -8,134 +8,134 @@
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000;
                overscroll-behavior: none; touch-action: none; }
   #bolha { display: block; width: 100vw; height: 100vh; }
-  #erro { position: fixed; inset: 0; display: none; place-items: center; color: #ccc;
+  #error { position: fixed; inset: 0; display: none; place-items: center; color: #ccc;
           font: 15px system-ui, sans-serif; text-align: center; padding: 24px; }
 
-  [hidden]:not(#painel) { display: none !important; }
+  [hidden]:not(#panel) { display: none !important; }
   .ui { font: 13px/1.35 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: rgba(255,255,255,.9);
         -webkit-user-select: none; user-select: none; }
-  .vidro { background: rgba(16, 18, 25, .88); border: 1px solid rgba(255,255,255,.1);
+  .glass { background: rgba(16, 18, 25, .88); border: 1px solid rgba(255,255,255,.1);
            backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); }
 
   /* Top-right buttons. */
-  #barra { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+  #toolbar { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
            display: flex; gap: 8px; z-index: 10; transition: opacity .3s; }
-  .icone { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
+  .icon { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
            color: rgba(255,255,255,.88); padding: 0; transition: background .15s, transform .15s; }
-  .icone:hover { background: rgba(40, 44, 58, .75); }
-  .icone:active { transform: scale(.94); }
-  .icone svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  .icon:hover { background: rgba(40, 44, 58, .75); }
+  .icon:active { transform: scale(.94); }
+  .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
                stroke-linecap: round; stroke-linejoin: round; }
-  .icone[aria-pressed="true"] { background: rgba(120, 160, 255, .28); border-color: rgba(150,180,255,.4); }
+  .icon[aria-pressed="true"] { background: rgba(120, 160, 255, .28); border-color: rgba(150,180,255,.4); }
 
   /* With the interface hidden, only a faint "show" button that wakes up when you move. */
-  #mostrar { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+  #btn-show { position: fixed; top: max(20px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
              z-index: 11; opacity: 0; pointer-events: none; transition: opacity .4s; }
-  body.oculto #barra, body.oculto #painel { opacity: 0; pointer-events: none; visibility: hidden; }
-  body.oculto #mostrar { pointer-events: auto; }
-  body.oculto.acordado #mostrar { opacity: 1; }
+  body.ui-hidden #toolbar, body.ui-hidden #panel { opacity: 0; pointer-events: none; visibility: hidden; }
+  body.ui-hidden #btn-show { pointer-events: auto; }
+  body.ui-hidden.awake #btn-show { opacity: 1; }
 
   /* Settings panel. */
-  #painel { position: fixed; z-index: 9; top: max(72px, calc(env(safe-area-inset-top) + 52px));
+  #panel { position: fixed; z-index: 9; top: max(72px, calc(env(safe-area-inset-top) + 52px));
             right: max(20px, env(safe-area-inset-right)); width: min(340px, calc(100vw - 40px));
             max-height: calc(100% - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             display: flex; flex-direction: column; overflow: hidden;
             border-radius: 18px; box-sizing: border-box;
             transform-origin: top right; transition: opacity .2s, transform .2s; }
-  #painel[hidden] { display: flex; opacity: 0; transform: scale(.96) translateY(-6px); pointer-events: none; visibility: hidden; }
+  #panel[hidden] { display: flex; opacity: 0; transform: scale(.96) translateY(-6px); pointer-events: none; visibility: hidden; }
   /* Tabs stay put; only the open tab's content scrolls (if it must). */
-  .abas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px 10px 9px;
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px 10px 9px;
           border-bottom: 1px solid rgba(255,255,255,.08); flex: none; }
-  .aba-btn { font: inherit; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,.6); background: transparent;
+  .tab-btn { font: inherit; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,.6); background: transparent;
              border: 1px solid transparent; border-radius: 9px; padding: 7px 4px; cursor: pointer; }
-  .aba-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
-  .aba-btn[aria-selected="true"] { color: #fff; background: rgba(111,149,242,.3); border-color: rgba(150,180,255,.45); }
-  .conteudo { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 16px 14px; }
-  .conteudo::-webkit-scrollbar { width: 6px; }
-  .conteudo::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
-  .aba[hidden] { display: none; }
-  #painel h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  .tab-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
+  .tab-btn[aria-selected="true"] { color: #fff; background: rgba(111,149,242,.3); border-color: rgba(150,180,255,.45); }
+  .content { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 16px 14px; }
+  .content::-webkit-scrollbar { width: 6px; }
+  .content::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+  .tab[hidden] { display: none; }
+  #panel h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
                color: rgba(255,255,255,.45); margin: 16px 0 8px; }
-  .aba h2:first-child { margin-top: 12px; }
-  .linha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 5px 0; }
-  .linha label { color: rgba(255,255,255,.82); }
-  .linha output { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.45); font-size: 12px; min-width: 34px; text-align: right; }
-  .linha input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: #8fb3ff; height: 18px; }
-  .linha.sub { padding-left: 12px; border-left: 1px solid rgba(255,255,255,.08); margin-left: 4px; }
-  .linha.off { opacity: .4; }
-  .chave { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; cursor: pointer; }
-  .chave input { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 999px; margin: 0;
+  .tab h2:first-child { margin-top: 12px; }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 5px 0; }
+  .row label { color: rgba(255,255,255,.82); }
+  .row output { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.45); font-size: 12px; min-width: 34px; text-align: right; }
+  .row input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: #8fb3ff; height: 18px; }
+  .row.sub { padding-left: 12px; border-left: 1px solid rgba(255,255,255,.08); margin-left: 4px; }
+  .row.off { opacity: .4; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; cursor: pointer; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 999px; margin: 0;
                  background: rgba(255,255,255,.16); position: relative; cursor: pointer; transition: background .15s; flex: none; }
-  .chave input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
                         background: #fff; transition: transform .15s; }
-  .chave input:checked { background: #6f95f2; }
-  .chave input:checked::after { transform: translateX(14px); }
-  #tom { background: linear-gradient(90deg, #f55, #fb4, #ef5, #5e8, #4cf, #77f, #d6f, #f55); border-radius: 999px; height: 6px;
+  .switch input:checked { background: #6f95f2; }
+  .switch input:checked::after { transform: translateX(14px); }
+  #hue { background: linear-gradient(90deg, #f55, #fb4, #ef5, #5e8, #4cf, #77f, #d6f, #f55); border-radius: 999px; height: 6px;
          appearance: none; -webkit-appearance: none; margin-top: 8px; }
-  #tom::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
-  #tom::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
-  .botoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
-  .botao { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.9); background: rgba(255,255,255,.08);
+  #hue::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
+  #hue::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid rgba(0,0,0,.3); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+  .pill { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.9); background: rgba(255,255,255,.08);
            border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
-  .botao:hover { background: rgba(255,255,255,.15); }
-  .botao.perigo { color: #ffb4b4; }
-  .nota { font-size: 11.5px; color: rgba(255,255,255,.42); margin: 2px 0 4px; }
-  #arquivo { display: none; }
-  .opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 0 4px; }
-  .opcao { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.06);
+  .pill:hover { background: rgba(255,255,255,.15); }
+  .pill.danger { color: #ffb4b4; }
+  .note { font-size: 11.5px; color: rgba(255,255,255,.42); margin: 2px 0 4px; }
+  #bg-file { display: none; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 0 4px; }
+  .option { font: inherit; font-size: 12.5px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.06);
            border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 7px 8px; cursor: pointer; }
-  .opcao:hover { background: rgba(255,255,255,.12); }
-  .opcao[aria-checked="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); color: #fff; }
-  .medidor-som { display: flex; align-items: center; gap: 10px; padding: 4px 0 6px; }
-  .medidor-som > div { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
-  #nivel-som { height: 100%; width: 0; background: #8fb3ff; border-radius: 2px; transition: width .06s linear; }
-  #batida-som { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .25s; flex: none; }
-  #batida-som.on { background: #ffd36b; transition: none; }
-  .campo { font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+  .option:hover { background: rgba(255,255,255,.12); }
+  .option[aria-checked="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); color: #fff; }
+  .sound-meter { display: flex; align-items: center; gap: 10px; padding: 4px 0 6px; }
+  .sound-meter > div { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #sound-level { height: 100%; width: 0; background: #8fb3ff; border-radius: 2px; transition: width .06s linear; }
+  #beat-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .25s; flex: none; }
+  #beat-dot.on { background: #ffd36b; transition: none; }
+  .field { font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
            border-radius: 10px; padding: 7px 10px; width: 100%; box-sizing: border-box; outline: none; -webkit-user-select: text; user-select: text; }
-  .campo:focus { border-color: rgba(150,180,255,.6); }
-  select.campo { width: auto; flex: 1; }
-  select.campo option { background: #1a1d27; }
-  #forma-texto { display: grid; gap: 6px; padding: 4px 0; }
-  #forma-texto[hidden], #forma-imagem[hidden], #forma-builtin[hidden] { display: none; }
-  .linha-dupla { display: flex; gap: 10px; align-items: center; }
-  #forma-builtin .botao[aria-pressed="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); }
+  .field:focus { border-color: rgba(150,180,255,.6); }
+  select.field { width: auto; flex: 1; }
+  select.field option { background: #1a1d27; }
+  #shape-text-box { display: grid; gap: 6px; padding: 4px 0; }
+  #shape-text-box[hidden], #shape-image[hidden], #shape-builtin[hidden] { display: none; }
+  .row-pair { display: flex; gap: 10px; align-items: center; }
+  #shape-builtin .pill[aria-pressed="true"] { background: rgba(111,149,242,.35); border-color: rgba(150,180,255,.55); }
 </style>
 </head>
 <body>
 <canvas id="bolha"></canvas>
-<div id="erro">This browser could not start WebGPU/WebGL2.<br>Try an up-to-date Chrome or Edge.</div>
+<div id="error">This browser could not start WebGPU/WebGL2.<br>Try an up-to-date Chrome or Edge.</div>
 
-<div id="barra" class="ui">
-  <button id="btn-tela" class="icone vidro" title="Full screen (F)" aria-label="Full screen">
+<div id="toolbar" class="ui">
+  <button id="btn-fullscreen" class="icon glass" title="Full screen (F)" aria-label="Full screen">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
   </button>
-  <button id="btn-ocultar" class="icone vidro" title="Hide interface (H)" aria-label="Hide interface">
+  <button id="btn-hide" class="icon glass" title="Hide interface (H)" aria-label="Hide interface">
     <svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 5 9 7 0 .9-.7 2.3-2 3.6M6.4 6.5C4.2 8 3 10.4 3 12c0 2 4 7 9 7 1.6 0 3.1-.5 4.4-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
   </button>
-  <button id="btn-config" class="icone vidro" title="Settings" aria-label="Settings" aria-pressed="false" aria-controls="painel">
+  <button id="btn-config" class="icon glass" title="Settings" aria-label="Settings" aria-pressed="false" aria-controls="panel">
     <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
 </div>
 
-<button id="mostrar" class="ui icone vidro" title="Show interface (H)" aria-label="Show interface">
+<button id="btn-show" class="ui icon glass" title="Show interface (H)" aria-label="Show interface">
   <svg viewBox="0 0 24 24"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/></svg>
 </button>
 
-<aside id="painel" class="ui vidro" hidden aria-label="Settings">
-  <nav class="abas" role="tablist" aria-label="Sections">
-    <button class="aba-btn" role="tab" data-aba="geral">General</button>
-    <button class="aba-btn" role="tab" data-aba="forma">Shape</button>
-    <button class="aba-btn" role="tab" data-aba="gotas">Drops</button>
-    <button class="aba-btn" role="tab" data-aba="forcas">Forces</button>
-    <button class="aba-btn" role="tab" data-aba="som">Sound</button>
-    <button class="aba-btn" role="tab" data-aba="visual">Visual</button>
+<aside id="panel" class="ui glass" hidden aria-label="Settings">
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab-btn" role="tab" data-tab="general">General</button>
+    <button class="tab-btn" role="tab" data-tab="shape">Shape</button>
+    <button class="tab-btn" role="tab" data-tab="drops">Drops</button>
+    <button class="tab-btn" role="tab" data-tab="forces">Forces</button>
+    <button class="tab-btn" role="tab" data-tab="sound">Sound</button>
+    <button class="tab-btn" role="tab" data-tab="visual">Visual</button>
   </nav>
-  <div class="conteudo">
+  <div class="content">
 
-  <section class="aba" data-aba="geral" role="tabpanel">
+  <section class="tab" data-tab="general" role="tabpanel">
     <h2>Presets</h2>
-    <div class="botoes" id="predefinicoes"></div>
+    <div class="pills" id="presets"></div>
     <h2>Bubble</h2>
     <div data-slider="size" data-label="Size" data-min="0.4" data-max="1.8" data-step="0.01" data-fmt="x"></div>
     <div data-slider="viscosity" data-label="Viscosity" data-min="0.2" data-max="3" data-step="0.01" data-fmt="x"></div>
@@ -144,41 +144,41 @@
     <div data-slider="bounce" data-label="Bounce off edges" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
     <div data-check="wrap" data-label="Wrap around edges"></div>
     <h2></h2>
-    <div class="botoes"><button class="botao" id="btn-padrao">Restore defaults</button></div>
+    <div class="pills"><button class="pill" id="btn-defaults">Restore defaults</button></div>
   </section>
 
-  <section class="aba" data-aba="forma" role="tabpanel" hidden>
+  <section class="tab" data-tab="shape" role="tabpanel" hidden>
     <h2>Shape</h2>
-    <div class="opcoes" id="tipo-forma" role="radiogroup" aria-label="Bubble shape">
-      <button class="opcao" data-value="circle">Circle</button>
-      <button class="opcao" data-value="builtin">Shape</button>
-      <button class="opcao" data-value="text">Text</button>
-      <button class="opcao" data-value="image">Image</button>
+    <div class="options" id="shape-kind" role="radiogroup" aria-label="Bubble shape">
+      <button class="option" data-value="circle">Circle</button>
+      <button class="option" data-value="builtin">Shape</button>
+      <button class="option" data-value="text">Text</button>
+      <button class="option" data-value="image">Image</button>
     </div>
-    <div id="forma-builtin" class="botoes" hidden></div>
-    <div id="forma-texto" hidden>
-      <input id="texto-forma" class="campo" type="text" maxlength="24" placeholder="Type some text" autocomplete="off">
-      <div class="linha-dupla">
-        <select id="fonte-forma" class="campo" aria-label="Font"></select>
-        <label class="chave"><span>Bold</span><input type="checkbox" id="negrito-forma"></label>
+    <div id="shape-builtin" class="pills" hidden></div>
+    <div id="shape-text-box" hidden>
+      <input id="shape-text" class="field" type="text" maxlength="24" placeholder="Type some text" autocomplete="off">
+      <div class="row-pair">
+        <select id="shape-font" class="field" aria-label="Font"></select>
+        <label class="switch"><span>Bold</span><input type="checkbox" id="shape-bold"></label>
       </div>
     </div>
-    <div id="forma-imagem" hidden>
-      <div class="botoes"><button class="botao" id="btn-forma-arquivo">Choose PNG or SVG</button></div>
-      <input type="file" id="arquivo-forma" accept="image/*" hidden>
+    <div id="shape-image" hidden>
+      <div class="pills"><button class="pill" id="btn-shape-file">Choose PNG or SVG</button></div>
+      <input type="file" id="shape-file" accept="image/*" hidden>
     </div>
-    <p class="nota" id="nota-forma" hidden></p>
+    <p class="note" id="shape-note" hidden></p>
     <div data-slider="shape_morph" data-label="Shape amount" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="shape_on"></div>
     <div data-slider="shape_scale" data-label="Scale" data-min="0.4" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="shape_on"></div>
     <div data-slider="shape_angle" data-label="Rotation" data-min="-180" data-max="180" data-step="1" data-fmt="deg" data-sub="shape_on"></div>
     <div data-slider="shape_spin" data-label="Auto spin" data-min="-1" data-max="1" data-step="0.01" data-fmt="rps" data-sub="shape_on"></div>
     <h2>Metal</h2>
     <div data-slider="tint" data-label="Metal color" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
-    <div class="linha sub" data-sub-of="tint"><label for="tom">Hue</label><output></output><input type="range" id="tom" min="0" max="1" step="0.005"></div>
+    <div class="row sub" data-sub-of="tint"><label for="hue">Hue</label><output></output><input type="range" id="hue" min="0" max="1" step="0.005"></div>
     <div data-slider="iridescence" data-label="Rainbow rim" data-min="0" data-max="4" data-step="0.01" data-fmt="x"></div>
   </section>
 
-  <section class="aba" data-aba="gotas" role="tabpanel" hidden>
+  <section class="tab" data-tab="drops" role="tabpanel" hidden>
     <h2>Split</h2>
     <div data-check="split_on" data-label="Click splits the nearest bubble"></div>
     <div data-slider="child_size" data-label="Child size" data-min="0.15" data-max="0.85" data-step="0.01" data-fmt="%"></div>
@@ -191,7 +191,7 @@
     <div data-check="child_attract_on" data-label="Children pulled to mother"></div>
     <div data-slider="child_attract" data-label="Strength" data-min="0.1" data-max="4" data-step="0.01" data-fmt="x" data-sub="child_attract_on"></div>
     <div data-slider="child_life" data-label="Return to mother after" data-min="0" data-max="30" data-step="0.5" data-fmt="s"></div>
-    <div class="botoes"><button class="botao" id="btn-juntar">Gather all</button></div>
+    <div class="pills"><button class="pill" id="btn-gather">Gather all</button></div>
     <h2>Auto release</h2>
     <div data-check="eject_on" data-label="Sharp reactions release drops"></div>
     <div data-slider="eject_threshold" data-label="How sharp" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="eject_on"></div>
@@ -201,7 +201,7 @@
     <div data-check="eject_impact" data-label="On hitting edges" data-sub="eject_on"></div>
   </section>
 
-  <section class="aba" data-aba="forcas" role="tabpanel" hidden>
+  <section class="tab" data-tab="forces" role="tabpanel" hidden>
     <h2>Mouse and finger</h2>
     <div data-check="pointer_on" data-label="Mouse / finger gravity"></div>
     <div data-slider="pointer_g" data-label="Strength" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="pointer_on"></div>
@@ -209,7 +209,7 @@
     <h2>Tilt</h2>
     <div data-check="tilt_on" data-label="Accelerometer"></div>
     <div data-slider="tilt_g" data-label="Strength" data-min="0" data-max="4" data-step="0.01" data-fmt="x" data-sub="tilt_on"></div>
-    <p class="nota" id="nota-sensor">No accelerometer on this device.</p>
+    <p class="note" id="sensor-note">No accelerometer on this device.</p>
     <h2>Camera</h2>
     <div data-check="camera" data-label="Use camera"></div>
     <div data-check="motion_on" data-label="React to motion"></div>
@@ -218,23 +218,23 @@
     <div data-check="auto" data-label="Auto dance until you move"></div>
   </section>
 
-  <section class="aba" data-aba="som" role="tabpanel" hidden>
+  <section class="tab" data-tab="sound" role="tabpanel" hidden>
     <h2>Source</h2>
-    <div class="opcoes" id="fonte-som" role="radiogroup" aria-label="Sound source">
-      <button class="opcao" data-value="off">Off</button>
-      <button class="opcao" data-value="mic">Microphone</button>
-      <button class="opcao" data-value="system">Computer</button>
-      <button class="opcao" data-value="video">Background video</button>
+    <div class="options" id="sound-source" role="radiogroup" aria-label="Sound source">
+      <button class="option" data-value="off">Off</button>
+      <button class="option" data-value="mic">Microphone</button>
+      <button class="option" data-value="system">Computer</button>
+      <button class="option" data-value="video">Background video</button>
     </div>
-    <p class="nota" id="nota-som">Choose where the sound comes from.</p>
-    <div class="medidor-som"><div><div id="nivel-som"></div></div><span id="batida-som" title="Beat"></span></div>
+    <p class="note" id="sound-note">Choose where the sound comes from.</p>
+    <div class="sound-meter"><div><div id="sound-level"></div></div><span id="beat-dot" title="Beat"></span></div>
     <div data-slider="audio_gain" data-label="Gain" data-min="0.2" data-max="4" data-step="0.01" data-fmt="x"></div>
     <h2>Beat</h2>
-    <div class="opcoes" id="modo-batida" role="radiogroup" aria-label="How to follow the beat">
-      <button class="opcao" data-value="grid">On tempo</button>
-      <button class="opcao" data-value="hits">Every hit</button>
+    <div class="options" id="beat-mode" role="radiogroup" aria-label="How to follow the beat">
+      <button class="option" data-value="grid">On tempo</button>
+      <button class="option" data-value="hits">Every hit</button>
     </div>
-    <p class="nota" id="tempo-som"></p>
+    <p class="note" id="sound-tempo"></p>
     <div data-slider="audio_sens" data-label="Sensitivity" data-min="0" data-max="1" data-step="0.01" data-fmt="%"></div>
     <h2>Reactions</h2>
     <div data-check="audio_pulse_on" data-label="Pulse with the bass"></div>
@@ -247,10 +247,10 @@
     <div data-slider="audio_shine" data-label="Strength" data-min="0" data-max="3" data-step="0.01" data-fmt="x" data-sub="audio_shine_on"></div>
   </section>
 
-  <section class="aba" data-aba="visual" role="tabpanel" hidden>
+  <section class="tab" data-tab="visual" role="tabpanel" hidden>
     <h2>Filters</h2>
     <div data-check="filters_on" data-label="Filters on"></div>
-    <div class="botoes" id="looks"></div>
+    <div class="pills" id="looks"></div>
     <div data-slider="bloom" data-label="Bloom (glow)" data-min="0" data-max="2.5" data-step="0.01" data-fmt="x" data-sub="filters_on"></div>
     <div data-slider="bloom_threshold" data-label="Bloom threshold" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
     <div data-slider="aberration" data-label="Chromatic aberration" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
@@ -261,12 +261,12 @@
     <div data-slider="pixelate" data-label="Pixelate" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
     <div data-slider="posterize" data-label="Posterize (fewer colors)" data-min="0" data-max="1" data-step="0.01" data-fmt="%" data-sub="filters_on"></div>
     <h2>Background</h2>
-    <p class="nota" id="nota-fundo">A photo or video of yours, stored only in this browser.</p>
-    <div class="botoes">
-      <button class="botao" id="btn-arquivo">Choose photo or video</button>
-      <button class="botao perigo" id="btn-remover" hidden>Remove</button>
+    <p class="note" id="bg-note">A photo or video of yours, stored only in this browser.</p>
+    <div class="pills">
+      <button class="pill" id="btn-bg-file">Choose photo or video</button>
+      <button class="pill danger" id="btn-remove-bg" hidden>Remove</button>
     </div>
-    <input type="file" id="arquivo" accept="image/*,video/*">
+    <input type="file" id="bg-file" accept="image/*,video/*">
     <div data-slider="bg_bright" data-label="Background brightness" data-min="0" data-max="2" data-step="0.01" data-fmt="%"></div>
   </section>
 
@@ -278,7 +278,7 @@
     await import('./camera.js');
   } catch (e) {
     console.error(e);
-    document.getElementById('erro').style.display = 'grid';
+    document.getElementById('error').style.display = 'grid';
   }
   await import('./ui.js');
 </script>
