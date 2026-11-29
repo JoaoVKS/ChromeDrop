@@ -1,0 +1,41 @@
+[package]
+name = "bolha"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Rune is pre-release: pinned to the dev revision this project was built and tested with.
+rune = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+bytemuck = { version = "1.25", features = ["derive"] }
+wgpu = { version = "~30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu = { version = "~30.0.1", default-features = false, features = ["metal"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { version = "~30.0.1", default-features = false, features = ["dx12"] }
+
+[target.'cfg(all(not(target_vendor = "apple"), not(target_arch = "wasm32"), not(target_os = "windows")))'.dependencies]
+wgpu = { version = "~30.0.1", default-features = false, features = ["vulkan"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "~30.0.1", default-features = false, features = ["webgpu"] }
+wasm-bindgen = "=0.2.129"
+
+# Rune needs its patched copies of these crates (Cargo doesn't inherit patches from a dependency).
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "a781228377ff30e0335d26a5ed57d6c16e78d3c0" }
+
+[profile.release]
+codegen-units = 16

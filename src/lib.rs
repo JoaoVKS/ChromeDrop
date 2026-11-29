@@ -1,0 +1,137 @@
+//! Bolha: a big chrome bubble that reaches toward whatever moves in front of the camera.
+//!
+//! Rune lays out the stage and draws the HUD; `gfx` draws the bubble at the stage's effect slot
+//! with its own WGSL shader; `sim` is the bubble's spring body; the page (web/camera.js) feeds
+//! a motion grid and a small colour frame through the exported `bolha_*` functions.
+
+pub mod gfx;
+pub mod input;
+pub mod sim;
+
+use rune::{AppSpec, Color, Cx, El, TextStyle, Tx, col, effect, el, oklch, oklcha, row, text};
+
+#[derive(Default)]
+pub struct State {
+    /// Movement, 0..1, quantised so the HUD only rebuilds when it visibly changes.
+    energy: f32,
+    source: u8,
+}
+
+fn ink() -> Color {
+    oklch(0.78, 0.12, 240.0)
+}
+
+fn status(s: &State) -> (&'static str, &'static str) {
+    match s.source {
+        1 => ("câmera ativa", "mexa as mãos na frente da câmera"),
+        2 => ("sem câmera", "mova o mouse ou toque na tela"),
+        _ => ("aguardando câmera", "permita o acesso à câmera no navegador"),
+    }
+}
+
+fn hud(s: &State) -> El {
+    let (head, hint) = status(s);
+    let meter_w = 140.0;
+    let dot = if s.source == 1 { oklch(0.78, 0.17, 150.0) } else { oklcha(1.0, 0.0, 0.0, 0.35) };
+    let mut bottom = row().key("bottom").w_full().center_y().gap(14.0)
+        .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
+        .child(col().gap(3.0)
+            .child(text(head).font(TextStyle::new(13.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.9)))
+            .child(text(hint).font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.5))))
+        .child(el().grow(1.0))
+        .child(col().gap(6.0)
+            .child(text("movimento").font(TextStyle::new(11.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.45)))
+            .child(el().key("meter").size(meter_w, 4.0).radius(2.0).fill(oklcha(1.0, 0.0, 0.0, 0.12))
+                .child(el().key("level").size(meter_w * s.energy.clamp(0.0, 1.0), 4.0).radius(2.0).fill(ink())
+                    .motion(rune::Spring::new(0.25, 0.0)))));
+    if s.source != 1 {
+        bottom = bottom.child(
+            el().key("cam").role("button").label("Ativar câmera").focusable(true)
+                .px(14.0).py(8.0).radius(999.0)
+                .fill(oklcha(1.0, 0.0, 0.0, 0.1)).hover_fill(oklcha(1.0, 0.0, 0.0, 0.18))
+                .border(1.0, oklcha(1.0, 0.0, 0.0, 0.14))
+                .on_press(|_: &mut State| start_camera())
+                .child(text("ativar câmera").font(TextStyle::new(13.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.9))),
+        );
+    }
+    col().key("hud").w_full().h_full().padding(28.0)
+        .child(col().gap(4.0)
+            .child(text("BOLHA").font(TextStyle::new(15.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.92)))
+            .child(text("cromo líquido · rune + webgpu").font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.45))))
+        .child(el().grow(1.0))
+        .child(bottom)
+}
+
+fn view(s: &State, _cx: &mut Cx<State>) -> El {
+    el().key("stage").w_full().h_full().fill(Color::BLACK)
+        .child(effect(gfx::BUBBLE).key("bubble").w_full().h_full().absolute(0.0, 0.0))
+        .child(hud(s).absolute(0.0, 0.0))
+}
+
+fn poll(s: &mut State, _t: f64, _tx: &mut Tx) -> bool {
+    let (energy, _) = input::HUD.get();
+    let source = input::INPUT.with_borrow(|i| i.source);
+    let q = (energy * 40.0).round() / 40.0;
+    let changed = q != s.energy || source != s.source;
+    s.energy = q;
+    s.source = source;
+    changed
+}
+
+pub fn spec() -> AppSpec<State> {
+    AppSpec { poll: Some(poll), ..AppSpec::new("Bolha", (960.0, 640.0), State::default, view) }
+}
+
+pub fn app() -> rune::App<State> {
+    // The bubble is all GPU: skip Rune's CPU-first startup so it shows from the first frame,
+    // and accept software adapters too.
+    rune::App::new(spec()).compositor(gfx::Gfx::default()).cpu_first(rune::CpuFirst::Off)
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = window, js_name = bolhaStartCamera)]
+        pub fn start_camera_js();
+        #[wasm_bindgen(js_namespace = console, js_name = error)]
+        pub fn log_error(message: &str);
+    }
+
+    /// A motion grid (`cols` × `rows`, 0..1 per cell, mirrored so x matches the screen).
+    #[wasm_bindgen]
+    pub fn bolha_motion(grid: &[f32], cols: u32, rows: u32) {
+        super::input::set_motion(grid, cols as usize, rows as usize);
+    }
+
+    /// One RGBA frame of `bolha_cam_size()` pixels for the chrome to reflect.
+    #[wasm_bindgen]
+    pub fn bolha_frame(rgba: &[u8]) {
+        super::input::set_frame(rgba);
+    }
+
+    /// 0 waiting, 1 camera live, 2 no camera.
+    #[wasm_bindgen]
+    pub fn bolha_source(source: u8) {
+        super::input::set_source(source);
+    }
+
+    #[wasm_bindgen]
+    pub fn bolha_cam_size() -> Vec<u32> {
+        vec![super::input::CAM_W, super::input::CAM_H]
+    }
+
+    #[wasm_bindgen(start)]
+    pub fn start() {
+        if let Err(e) = super::app().canvas_id("bolha").full_viewport().try_run() {
+            log_error(&e);
+        }
+    }
+}
+
+fn start_camera() {
+    #[cfg(target_arch = "wasm32")]
+    web::start_camera_js();
+}

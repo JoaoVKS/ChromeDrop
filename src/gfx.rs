@@ -1,0 +1,227 @@
+//! The compositor: Rune lays out the stage and draws the text; at the stage's effect slot this
+//! draws the chrome bubble with its own pipeline.
+
+use std::collections::HashMap;
+
+use bytemuck::{Pod, Zeroable};
+use rune::compose::{Compositor, DeviceKey, Frame};
+use rune::render::EffectSite;
+
+use crate::input::{CAM_H, CAM_W, INPUT};
+use crate::sim::{LOBES, Sim};
+use crate::State;
+
+pub const BUBBLE: u32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Uniforms {
+    rect: [f32; 4],
+    view: [f32; 4],
+    body: [f32; 4],
+    misc: [f32; 4],
+    modes: [f32; 4],
+    phases: [f32; 4],
+    lobes: [[f32; 4]; LOBES],
+}
+
+struct Gpu {
+    key: DeviceKey,
+    layout: wgpu::PipelineLayout,
+    module: wgpu::ShaderModule,
+    pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    ubuf: wgpu::Buffer,
+    cam: wgpu::Texture,
+    group: wgpu::BindGroup,
+    frame_gen: u64,
+}
+
+impl Gpu {
+    fn new(device: &wgpu::Device, key: DeviceKey) -> Gpu {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("bolha"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("bolha.wgsl").into()),
+        });
+        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bolha"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("bolha"), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
+        let ubuf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bolha uniforms"),
+            size: std::mem::size_of::<Uniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let cam = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bolha camera"),
+            size: wgpu::Extent3d { width: CAM_W, height: CAM_H, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("bolha"),
+            address_mode_u: wgpu::AddressMode::MirrorRepeat,
+            address_mode_v: wgpu::AddressMode::MirrorRepeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let view = cam.create_view(&Default::default());
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bolha"),
+            layout: &bgl,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
+            ],
+        });
+        Gpu { key, layout, module, pipelines: HashMap::new(), ubuf, cam, group, frame_gen: 0 }
+    }
+
+    fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
+        let (layout, module) = (&self.layout, &self.module);
+        self.pipelines.entry(format).or_insert_with(|| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("bolha"),
+                layout: Some(layout),
+                vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+                primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
+    }
+}
+
+#[derive(Default)]
+pub struct Gfx {
+    gpu: Option<Gpu>,
+    sim: Sim,
+    /// How much the camera shows in the chrome, eased in when the first frame arrives.
+    cam_weight: f32,
+}
+
+impl Compositor<State> for Gfx {
+    fn animating(&self) -> bool {
+        true
+    }
+
+    fn release_gpu(&mut self) {
+        self.gpu = None;
+    }
+
+    fn render(&mut self, f: &mut Frame<'_, State>) {
+        let (device, queue, size) = (f.device, f.queue, f.size);
+        let key = f.device_key();
+        if self.gpu.as_ref().is_none_or(|g| g.key != key) {
+            self.gpu = Some(Gpu::new(device, key));
+        }
+        let gpu = self.gpu.as_mut().unwrap();
+
+        // New camera pixels?
+        let mut has_frame = false;
+        INPUT.with_borrow(|i| {
+            has_frame = i.frame_gen > 0;
+            if i.frame_gen != gpu.frame_gen && !i.frame.is_empty() {
+                gpu.frame_gen = i.frame_gen;
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo { texture: &gpu.cam, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                    &i.frame,
+                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(CAM_W * 4), rows_per_image: None },
+                    wgpu::Extent3d { width: CAM_W, height: CAM_H, depth_or_array_layers: 1 },
+                );
+            }
+        });
+        let dt = f.dt as f32;
+        let target = if has_frame { 1.0 } else { 0.0 };
+        self.cam_weight += (target - self.cam_weight) * (1.0 - (-dt * 2.0).exp());
+
+        // The stage slot, wherever Rune laid it out.
+        let mut rect = [0.0, 0.0, size.0 as f32, size.1 as f32];
+        for (n, i) in f.rt.instances.iter().enumerate() {
+            if i.params[1] == rune::render::KIND_EFFECT && f.rt.marks.get(n).copied().unwrap_or(0) == BUBBLE {
+                rect = i.rect;
+            }
+        }
+        let unit = rect[2].min(rect[3]).max(1.0);
+        let aspect = [rect[2] / unit, rect[3] / unit];
+        let pose = self.sim.step(dt, aspect);
+        let mid = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
+        let to_px = |p: [f32; 2]| [mid[0] + p[0] * unit, mid[1] + p[1] * unit];
+        let c = to_px(pose.center);
+        let mut lobes = [[0.0; 4]; LOBES];
+        for (i, l) in pose.lobes.iter().enumerate() {
+            let p = to_px([l[0], l[1]]);
+            lobes[i] = [p[0], p[1], l[2] * unit, 0.0];
+        }
+        let srgb = f.srgb_blend();
+        let base = Uniforms {
+            rect,
+            view: [0.0, 0.0, size.0 as f32, size.1 as f32],
+            body: [c[0], c[1], pose.radius * unit, f.rt.t as f32],
+            misc: [pose.energy, self.cam_weight, if srgb { 1.0 } else { 0.0 }, unit],
+            modes: pose.modes,
+            phases: pose.phases,
+            lobes,
+        };
+        crate::input::HUD.set((pose.energy, self.sim.source));
+        gpu.pipeline(device, f.format);
+        gpu.pipeline(device, wgpu::TextureFormat::Rgba16Float);
+        let gpu = &*gpu;
+
+        let clear = f.rt.clear_color();
+        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);
+        let mut wrote = false;
+        f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
+            if site.mark != BUBBLE || wrote {
+                return;
+            }
+            wrote = true;
+            let mut u = base;
+            u.view = [site.origin[0], site.origin[1], site.size[0] as f32, site.size[1] as f32];
+            u.misc[2] = if site.srgb_blend { 1.0 } else { 0.0 };
+            queue.write_buffer(&gpu.ubuf, 0, bytemuck::bytes_of(&u));
+            let Some(pipeline) = gpu.pipelines.get(&site.format) else { return };
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &gpu.group, &[]);
+            pass.draw(0..4, 0..1);
+        });
+    }
+}

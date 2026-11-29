@@ -1,0 +1,134 @@
+// Feeds the Rune app: a motion grid from frame differences (mirrored like a selfie, so x matches
+// the screen) and a small colour frame the chrome reflects. Without a camera, the mouse or a
+// finger stirs the same grid.
+import init, { bolha_motion, bolha_frame, bolha_source, bolha_cam_size } from './app.js';
+
+const COLS = 16, ROWS = 12;          // motion grid the bubble reads
+const MW = 64, MH = 48;              // analysis resolution (4×4 px per cell)
+const GAIN = 5.0;                    // how strongly a cell's mean difference counts
+const NOISE = 10;                    // per-pixel difference (0..255) ignored as sensor noise
+
+await init();
+const [CW, CH] = Array.from(bolha_cam_size());
+
+const grid = new Float32Array(COLS * ROWS);
+let prev = null;
+let mode = 'waiting';                // 'waiting' | 'camera' | 'mouse'
+let video = null;
+
+const motionCanvas = new OffscreenCanvas(MW, MH);
+const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+const frameCanvas = new OffscreenCanvas(CW, CH);
+const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: true });
+
+function drawCover(ctx, w, h) {
+    // Crop the video to the target aspect (centre), so pixels aren't stretched.
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const s = Math.max(w / vw, h / vh);
+    const sw = w / s, sh = h / s;
+    ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, w, h);
+}
+
+function cameraTick() {
+    if (mode !== 'camera' || video.readyState < 2) return;
+    // Reflection frame.
+    drawCover(frameCtx, CW, CH);
+    const f = frameCtx.getImageData(0, 0, CW, CH).data;
+    bolha_frame(new Uint8Array(f.buffer, f.byteOffset, f.byteLength));
+
+    // Motion: grayscale difference against the previous frame, pooled into cells.
+    drawCover(motionCtx, MW, MH);
+    const d = motionCtx.getImageData(0, 0, MW, MH).data;
+    const gray = new Uint8Array(MW * MH);
+    for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        gray[i] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+    }
+    const cell = new Float32Array(COLS * ROWS);
+    if (prev) {
+        const cw = MW / COLS, ch = MH / ROWS;
+        for (let y = 0; y < MH; y++) {
+            for (let x = 0; x < MW; x++) {
+                const i = y * MW + x;
+                const diff = Math.abs(gray[i] - prev[i]);
+                if (diff > NOISE) {
+                    // Mirror x so the grid matches what the person sees.
+                    const cx = COLS - 1 - Math.floor(x / cw);
+                    const cy = Math.floor(y / ch);
+                    cell[cy * COLS + cx] += diff - NOISE;
+                }
+            }
+        }
+        const norm = 1 / (cw * ch * 255);
+        for (let i = 0; i < cell.length; i++) {
+            const v = Math.min(1, cell[i] * norm * GAIN);
+            // Fast rise, short tail: the bubble keeps reaching for a moment after you stop.
+            grid[i] = Math.max(v, grid[i] * 0.6);
+        }
+        bolha_motion(grid, COLS, ROWS);
+    }
+    prev = gray;
+}
+
+function loop() {
+    if (mode === 'camera') {
+        cameraTick();
+    } else if (mode === 'mouse') {
+        for (let i = 0; i < grid.length; i++) grid[i] *= 0.82;
+        bolha_motion(grid, COLS, ROWS);
+    }
+    if (video && 'requestVideoFrameCallback' in video && mode === 'camera') {
+        video.requestVideoFrameCallback(loop);
+    } else {
+        requestAnimationFrame(loop);
+    }
+}
+
+// Mouse / touch fallback: speed splats into the grid where the pointer is.
+let last = null;
+addEventListener('pointermove', (e) => {
+    if (mode === 'camera') return;
+    if (mode === 'waiting') return setMode('mouse');
+    const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+    if (last) {
+        const speed = Math.hypot(x - last.x, y - last.y) * 40;
+        const gx = x * COLS - 0.5, gy = y * ROWS - 0.5;
+        for (let cy = 0; cy < ROWS; cy++) {
+            for (let cx = 0; cx < COLS; cx++) {
+                const dd = (cx - gx) ** 2 + (cy - gy) ** 2;
+                const i = cy * COLS + cx;
+                grid[i] = Math.min(1, grid[i] + speed * Math.exp(-dd / 1.5));
+            }
+        }
+    }
+    last = { x, y };
+}, { capture: true, passive: true });
+
+function setMode(m) {
+    mode = m;
+    bolha_source(m === 'camera' ? 1 : m === 'mouse' ? 2 : 0);
+}
+
+async function startCamera() {
+    if (mode === 'camera') return;
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false,
+        });
+        video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        await video.play();
+        prev = null;
+        setMode('camera');
+        if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(loop);
+    } catch (err) {
+        console.warn('Bolha: sem câmera, usando o mouse.', err);
+        setMode('mouse');
+    }
+}
+
+window.bolhaStartCamera = startCamera;
+requestAnimationFrame(loop);
+startCamera();

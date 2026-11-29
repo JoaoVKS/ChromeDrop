@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolha</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000;
+               overscroll-behavior: none; touch-action: none; }
+  #bolha { display: block; width: 100vw; height: 100vh; }
+  #erro { position: fixed; inset: 0; display: none; place-items: center; color: #ccc;
+          font: 15px system-ui, sans-serif; text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<canvas id="bolha"></canvas>
+<div id="erro">Este navegador não conseguiu iniciar o WebGPU/WebGL2.<br>Tente o Chrome ou o Edge atualizados.</div>
+<script type="module">
+  try {
+    await import('./camera.js');
+  } catch (e) {
+    console.error(e);
+    document.getElementById('erro').style.display = 'grid';
+  }
+</script>
+</body>
+</html>

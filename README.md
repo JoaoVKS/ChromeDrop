@@ -1,0 +1,74 @@
+# Bolha
+
+Uma bolha grande de cromo líquido que reage ao movimento captado pela câmera. Feita com
+[Rune](https://github.com/anomalyco/rune) (Rust → WebAssembly, renderizado em WebGPU).
+
+- Onde você se mexe, a bolha estica lóbulos naquela direção e o corpo inteiro se inclina.
+- Movimentos bruscos fazem a superfície tremer como gelatina.
+- O cromo reflete a imagem da câmera, espelhada como num espelho de verdade.
+- Sem câmera, o mouse ou o toque mexem a bolha. Antes de qualquer entrada, ela se move sozinha.
+
+## Rodar agora
+
+A pasta `dist/` já vem compilada. Dê dois cliques em `servir.bat` (precisa de Python) ou rode:
+
+```
+python servir.py
+```
+
+O endereço `http://localhost:8000` abre sozinho. Permita a câmera quando o navegador pedir.
+Use Chrome ou Edge atualizados (WebGPU).
+
+> Abrir o `index.html` direto pelo arquivo não funciona: o navegador só carrega o wasm e libera
+> a câmera quando a página vem de um servidor (localhost serve).
+
+## Como funciona
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/lib.rs` | App Rune: o palco, o HUD (status, medidor de movimento, botão da câmera) e as funções `bolha_*` que o JavaScript chama |
+| `src/gfx.rs` | `Compositor` do Rune: no slot `effect(BUBBLE)` desenha a bolha com um pipeline WGSL próprio e envia o quadro da câmera para uma textura |
+| `src/bolha.wgsl` | O shader: campo de distância 2D (esfera + modos de vibração + lóbulos com união suave) levantado em domo, refletindo um estúdio e a câmera, com Fresnel e película iridescente |
+| `src/sim.rs` | O corpo em molas: acha os picos de movimento, liga cada pico a um lóbulo, inclina o centro e faz os modos vibrarem com movimentos repentinos |
+| `src/input.rs` | Ponte entre a página e o app (grade de movimento e quadro da câmera) |
+| `web/camera.js` | `getUserMedia`, diferença entre quadros numa grade de 16×12 células, envio do quadro 256×192 para o reflexo, fallback com mouse/toque |
+
+Ajustes rápidos:
+
+- **Sensibilidade**: `GAIN` e `NOISE` em `web/camera.js`.
+- **Tamanho da bolha**: `BASE_RADIUS` em `src/sim.rs`.
+- **Molas (mais mole/mais firme)**: os pares `k, c` nas chamadas `step(...)` em `Sim::step`.
+- **Cor do cromo e do estúdio**: `f0` e `studio()` em `src/bolha.wgsl`.
+
+## Recompilar
+
+Pré-requisitos: [rustup](https://rustup.rs), Python 3.11+ e o wasm-bindgen na mesma versão do lockfile:
+
+```
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.129 --locked
+```
+
+O `rust-toolchain.toml` fixa o Rust 1.99.1, o mesmo do Rune. Depois:
+
+```
+cargo build --release --lib --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir dist --out-name app --remove-name-section target/wasm32-unknown-unknown/release/bolha.wasm
+copy web\index.html dist\
+copy web\camera.js dist\
+```
+
+As fontes `Inter-*.ttf` que estão em `dist/` vêm de `crates/rune/assets/web/` no repositório do
+Rune. Elas só precisam ser copiadas de novo se você atualizar o Rune.
+
+O script oficial (`scripts/web-build.sh` no repositório do Rune, roda no Git Bash) faz tudo isso
+de uma vez, inclusive copiar as fontes. Use-o com `--no-html` para não sobrescrever o
+`index.html`.
+
+Para ver no desktop (janela nativa, sem câmera, só a animação automática):
+
+```
+cargo run --bin bolha
+```
+
+Ou gere uma imagem sem abrir janela: `cargo run --bin bolha -- --snap bolha.png --at 4`.
