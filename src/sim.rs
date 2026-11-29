@@ -351,6 +351,15 @@ impl Sim {
                         }
                     }
                 }
+                // The main bubble's own gravity (as if the pointer sat in its middle): flung
+                // drops arc out and fall right back in.
+                if cfg.child_attract > 0.0 {
+                    let r2 = dist * dist + POINTER_SOFT * POINTER_SOFT;
+                    let g = POINTER_G * cfg.child_attract / (r2 * r2.sqrt());
+                    acc[0] += g * to_main[0];
+                    acc[1] += g * to_main[1];
+                    drag += 3.0 * (-(dist * dist) / 0.04).exp();
+                }
                 // Mercury-like cohesion: once nearby, drops creep back to the big one.
                 if cfg.fuse && d.age > COOLDOWN && dist < 1.8 * (main.1 + d.r.x) {
                     acc[0] += to_main[0] / dist * 1.2;

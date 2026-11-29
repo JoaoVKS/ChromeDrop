@@ -109,9 +109,11 @@ pub struct Config {
     pub eject_beat: bool,
     pub eject_motion: bool,
     pub eject_impact: bool,
+    /// The main bubble pulls its drops back like the pointer does (0 = off).
+    pub child_attract: f32,
 }
 
-pub const CONFIG_LEN: usize = 37;
+pub const CONFIG_LEN: usize = 38;
 
 impl Default for Config {
     fn default() -> Self {
@@ -153,6 +155,7 @@ impl Default for Config {
             eject_beat: true,
             eject_motion: true,
             eject_impact: true,
+            child_attract: 0.0,
         }
     }
 }
@@ -201,6 +204,7 @@ impl Config {
             eject_beat: on(v[34]),
             eject_motion: on(v[35]),
             eject_impact: on(v[36]),
+            child_attract: v[37].clamp(0.0, 5.0),
         })
     }
 }

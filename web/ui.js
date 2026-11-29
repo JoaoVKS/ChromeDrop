@@ -13,7 +13,7 @@ const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointe
     'tilt_on', 'tilt_g', 'motion_on', 'motion_gain', 'auto', 'hue', 'tint', 'iridescence', 'reflect', 'bg_bright',
     'audio_pulse', 'audio_beat', 'audio_shape', 'audio_shine',
     'split_on', 'child_size', 'child_var', 'max_drops', 'fuse', 'conserve', 'child_life', 'child_follow',
-    'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact'];
+    'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact', 'child_attract'];
 const DEFAULTS = {
     size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
     pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
@@ -26,6 +26,7 @@ const DEFAULTS = {
     split_on: true, child_size: 0.45, child_var: 0.3, max_drops: 10, fuse: true, conserve: true,
     child_life: 0, child_follow: true,
     eject_on: false, eject_threshold: 0.5, eject_count: 2, eject_beat: true, eject_motion: true, eject_impact: true,
+    child_attract_on: false, child_attract: 1,
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
 const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens'];
@@ -39,6 +40,9 @@ const PRESETS = {
     'Fugitiva': { repel: true, pointer_g: 1.6, bounce: 0.6 },
     'Ímã forte': { pointer_g: 3.5, deform: 2.6, viscosity: 0.8 },
     'Chuva de gotas': { eject_on: true, eject_threshold: 0.25, eject_count: 3, child_life: 6, bounce: 0.6, max_drops: 16, child_var: 0.7 },
+    // Beats spit drops that arc out and fall right back in.
+    'Batimento': { eject_on: true, eject_beat: true, eject_motion: false, eject_impact: false, eject_threshold: 0.3,
+        eject_count: 3, child_attract_on: true, child_attract: 1.2, child_var: 0.6, max_drops: 16 },
     'Bolinhas de gude': { fuse: false, bounce: 0.85, child_size: 0.55, viscosity: 0.6, max_drops: 12 },
 };
 
