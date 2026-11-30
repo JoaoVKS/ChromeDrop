@@ -252,7 +252,10 @@ window.bolhaStartCamera = startCamera;
 window.bolhaStopCamera = stopCamera;
 window.bolhaCameraMode = () => mode;
 requestAnimationFrame(loop);
-// The settings panel can turn the camera off for good (saved by web/ui.js).
+// The start screen (web/ui.js) asks first, so the camera only opens once someone picks it. With
+// the start screen turned off, the last choice is restored straight away.
 let wantCamera = true;
 try { wantCamera = JSON.parse(localStorage.getItem('bolha.config') || '{}').camera !== false; } catch {}
-if (wantCamera) startCamera(); else setMode('mouse');
+let asking = true;
+try { asking = localStorage.getItem('bolha.welcome') !== 'off'; } catch {}
+if (wantCamera && !asking) startCamera(); else setMode('mouse');

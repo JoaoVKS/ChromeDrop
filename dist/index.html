@@ -136,6 +136,27 @@
   #scene-add:hover { background: rgba(255,255,255,.16); color: #fff; }
   #scene-name { flex: none; width: 140px; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; }
   #scene-name[hidden] { display: none; }
+
+  /* Start screen: what the bubble sees and hears, asked once the page opens. */
+  #welcome { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px;
+             background: rgba(5, 6, 10, .45); transition: opacity .25s; }
+  #welcome[hidden] { display: grid; opacity: 0; pointer-events: none; visibility: hidden; }
+  #welcome .card { width: min(420px, 100%); max-height: calc(100% - 8px); overflow-y: auto; box-sizing: border-box;
+                   border-radius: 20px; padding: 22px 22px 18px; }
+  #welcome h1 { font-size: 17px; font-weight: 600; letter-spacing: .32em; margin: 0 0 6px; }
+  #welcome .lead { color: rgba(255,255,255,.62); margin: 0 0 6px; }
+  #welcome h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+                color: rgba(255,255,255,.45); margin: 16px 0 8px; }
+  #welcome .options { grid-template-columns: 1fr 1fr 1fr; }
+  #welcome .option { padding: 10px 6px; line-height: 1.25; }
+  #welcome .option small { display: block; font-size: 11px; color: rgba(255,255,255,.5); margin-top: 2px; }
+  #welcome .option[aria-checked="true"] small { color: rgba(255,255,255,.75); }
+  #welcome .note { min-height: 1.3em; }
+  #welcome .actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+  #welcome .switch { padding: 0; font-size: 12.5px; color: rgba(255,255,255,.7); gap: 8px; justify-content: flex-start; }
+  #welcome .actions .pills { padding: 0; flex: none; }
+  #welcome-start { background: #6f95f2; border-color: #8fb3ff; color: #fff; font-weight: 600; padding: 7px 18px; }
+  #welcome-start:hover { background: #82a4f6; }
 </style>
 </head>
 <body>
@@ -164,6 +185,34 @@
   <button id="scene-add" title="Save the current look as a preset" aria-label="Save the current look as a preset">+</button>
 </div>
 
+<div id="welcome" class="ui" hidden role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+  <div class="card glass">
+    <h1 id="welcome-title">c h r o m e</h1>
+    <p class="lead">A liquid chrome bubble that reacts to you. What should it see and hear?</p>
+    <h2>Picture</h2>
+    <div class="options" id="welcome-picture" role="radiogroup" aria-label="Picture">
+      <button class="option" data-value="camera">Camera<small>moves with you</small></button>
+      <button class="option" data-value="media">Photo or video<small>from your device</small></button>
+      <button class="option" data-value="none">Nothing<small>mouse or touch</small></button>
+    </div>
+    <h2>Sound</h2>
+    <div class="options" id="welcome-sound" role="radiogroup" aria-label="Sound">
+      <button class="option" data-value="mic">Microphone<small>music in the room</small></button>
+      <button class="option" data-value="system">Computer<small>a tab's audio</small></button>
+      <button class="option" data-value="video">Video's sound<small>your video</small></button>
+      <button class="option" data-value="off">No sound<small></small></button>
+    </div>
+    <p class="note" id="welcome-note">Nothing leaves this browser. You can change all of this later in settings.</p>
+    <div class="actions">
+      <label class="switch"><input type="checkbox" id="welcome-again"><span>Don't show again</span></label>
+      <div class="pills">
+        <button class="pill" id="welcome-skip">Skip</button>
+        <button class="pill" id="welcome-start">Start</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <aside id="panel" class="ui glass" hidden aria-label="Settings">
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab-btn" role="tab" data-tab="general">General</button>
@@ -187,6 +236,7 @@
     <div data-check="wrap" data-label="Wrap around edges"></div>
     <h2>Interface</h2>
     <div data-check="scene_bar" data-label="Preset bar at the bottom"></div>
+    <div class="pills"><button class="pill" id="btn-welcome">Choose picture and sound…</button></div>
     <h2></h2>
     <div class="pills"><button class="pill" id="btn-defaults">Restore defaults</button></div>
   </section>

@@ -12,6 +12,9 @@ A big bubble of liquid chrome that reacts to the motion your camera sees. Built 
 - On phones, the accelerometer turns the screen into a tilting table: the drop runs downhill and
   bounces softly off the edges.
 - The forces that pull the drop also deform it: it stretches and bulges toward the pull.
+- When the page opens, a start screen asks what the bubble should see (camera, your photo or
+  video, or nothing) and hear (microphone, computer audio, the video's sound, or nothing). Nothing
+  is requested before that choice. It can be turned off, and reopened from General → Interface.
 - Top-right corner: full screen (`F`), hide the interface (`H`) and settings.
 - The settings panel is split into tabs (General, Shape, Drops, Forces, Sound, Visual). It adjusts
   size, viscosity, jelly, deformation, bounce, each force (each one can be switched off), camera,

@@ -543,13 +543,16 @@ function clearMedia(forget = true) {
     }
 }
 
-$('#btn-bg-file').addEventListener('click', () => $('#bg-file').click());
+// Set by the start screen when the video's sound should start once the picked file is up.
+let afterBgPicked = null;
+$('#btn-bg-file').addEventListener('click', () => { afterBgPicked = null; $('#bg-file').click(); });
 $('#bg-file').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     try {
         await showMedia(file);
+        afterBgPicked?.();
         // Ask the browser not to evict it under storage pressure, then keep it.
         navigator.storage?.persist?.().catch(() => {});
         await dbPut('background', file);
@@ -748,8 +751,91 @@ $('#shape-file').addEventListener('change', async (e) => {
 
 buildShape();
 
-// Only the microphone comes back by itself after a reload; sharing the computer's sound or
-// unmuting the video needs a fresh click.
+// ---- Start screen ----------------------------------------------------------------------------
+
+// Asks what the bubble should see and hear as soon as the page opens, so the camera and sound
+// aren't hidden away in the settings. "Start" is the click browsers need before they'll open a
+// camera, microphone, screen share or file picker.
+const welcome = $('#welcome');
+const pictureBtns = [...document.querySelectorAll('#welcome-picture .option')];
+const soundBtns = [...document.querySelectorAll('#welcome-sound .option')];
+const welcomeNote = $('#welcome-note');
+let pick = { picture: 'camera', sound: 'off' };
+try { Object.assign(pick, JSON.parse(localStorage.getItem('bolha.welcome.pick') || '{}')); } catch {}
+
+const soundBtn = (v) => soundBtns.find((b) => b.dataset.value === v);
+if (!audio.canSystem) soundBtn('system').hidden = true;
+if (!audio.canMic) soundBtn('mic').hidden = true;
+if (!navigator.mediaDevices?.getUserMedia) pictureBtns.find((b) => b.dataset.value === 'camera').hidden = true;
+
+const WELCOME_NOTE = 'Nothing leaves this browser. You can change all of this later in settings.';
+function showPick() {
+    // The video's sound only makes sense with a video picture.
+    soundBtn('video').hidden = pick.picture !== 'media';
+    if (soundBtn(pick.sound)?.hidden) pick.sound = 'off';
+    for (const b of pictureBtns) { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(b.dataset.value === pick.picture)); }
+    for (const b of soundBtns) { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(b.dataset.value === pick.sound)); }
+    const n = soundBtns.filter((b) => !b.hidden).length;
+    $('#welcome-sound').style.gridTemplateColumns = `repeat(${n === 4 ? 2 : n}, 1fr)`;
+    let note = WELCOME_NOTE;
+    if (pick.sound === 'system') note = 'Next, pick a tab or the screen and tick "Share audio".';
+    else if (pick.picture === 'media' && !media) note = 'Next, pick a photo or video. It stays in this browser.';
+    welcomeNote.textContent = note;
+}
+for (const b of pictureBtns) b.addEventListener('click', () => { pick.picture = b.dataset.value; showPick(); });
+for (const b of soundBtns) b.addEventListener('click', () => { pick.sound = b.dataset.value; showPick(); });
+
+function openWelcome() {
+    togglePanel(false);
+    $('#welcome-again').checked = false;
+    showPick();
+    welcome.hidden = false;
+    $('#welcome-start').focus();
+}
+function closeWelcome() {
+    welcome.hidden = true;
+}
+function startWelcome() {
+    try { localStorage.setItem('bolha.welcome.pick', JSON.stringify(pick)); } catch {}
+    if ($('#welcome-again').checked) { try { localStorage.setItem('bolha.welcome', 'off'); } catch {} }
+    closeWelcome();
+    // Order matters: the screen-share picker wants the click's "fresh" permission, so it goes first.
+    if (pick.sound === 'mic' || pick.sound === 'system') chooseSource(pick.sound);
+    else if (pick.sound === 'off' && audio.current() !== 'off') chooseSource('off');
+    // Picture.
+    const useCamera = pick.picture === 'camera';
+    if (cfg.camera !== useCamera) { cfg.camera = useCamera; controls.camera.set(useCamera); save(); }
+    if (useCamera) window.bolhaStartCamera?.();
+    else if (window.bolhaCameraMode?.() === 'camera') window.bolhaStopCamera?.();
+    if (pick.picture === 'media') {
+        if (media) {
+            pushReflection();
+            if (pick.sound === 'video') chooseSource('video');
+        } else {
+            afterBgPicked = pick.sound === 'video' ? () => { afterBgPicked = null; chooseSource('video'); } : null;
+            $('#bg-file').click();
+        }
+    }
+}
+$('#welcome-start').addEventListener('click', startWelcome);
+$('#welcome-skip').addEventListener('click', closeWelcome);
+$('#btn-welcome').addEventListener('click', openWelcome);
+addEventListener('keydown', (e) => {
+    if (welcome.hidden) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); closeWelcome(); }
+}, true);
+
 showSource('off');
-if (cfg.audio_source === 'mic') chooseSource('mic');
-else if (cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }
+let asking = true;
+try { asking = localStorage.getItem('bolha.welcome') !== 'off'; } catch {}
+if (asking) {
+    if (cfg.audio_source !== 'off') { cfg.audio_source = 'off'; save(); }
+    openWelcome();
+} else if (cfg.audio_source === 'mic') {
+    // Only the microphone comes back by itself after a reload; sharing the computer's sound or
+    // unmuting the video needs a fresh click.
+    chooseSource('mic');
+} else if (cfg.audio_source !== 'off') {
+    cfg.audio_source = 'off';
+    save();
+}
