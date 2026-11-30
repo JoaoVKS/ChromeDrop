@@ -136,9 +136,11 @@ pub struct Config {
     /// Rotation in degrees, and turns per second on its own.
     pub shape_angle: f32,
     pub shape_spin: f32,
+    /// Hue shift over everything, in degrees (0 = unchanged).
+    pub hue_shift: f32,
 }
 
-pub const CONFIG_LEN: usize = 51;
+pub const CONFIG_LEN: usize = 52;
 
 impl Config {
     /// Any filter doing something? If not, the bubble is drawn straight to the screen.
@@ -146,6 +148,7 @@ impl Config {
         self.grain > 0.0 || self.aberration > 0.0 || self.bloom > 0.0 || self.vignette > 0.0
             || self.scanlines > 0.0 || self.pixelate > 0.0 || self.posterize > 0.0
             || (self.saturation - 1.0).abs() > 0.005
+            || self.hue_shift.abs() > 0.5
     }
 }
 
@@ -203,6 +206,7 @@ impl Default for Config {
             shape_scale: 1.0,
             shape_angle: 0.0,
             shape_spin: 0.0,
+            hue_shift: 0.0,
         }
     }
 }
@@ -265,6 +269,7 @@ impl Config {
             shape_scale: v[48].clamp(0.3, 3.0),
             shape_angle: v[49].clamp(-360.0, 360.0),
             shape_spin: v[50].clamp(-2.0, 2.0),
+            hue_shift: v[51].clamp(-180.0, 180.0),
         })
     }
 }

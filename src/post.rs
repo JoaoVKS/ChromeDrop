@@ -21,6 +21,8 @@ pub struct PostUniforms {
     pub f1: [f32; 4],
     /// Scanlines, pixelate, posterize, saturation.
     pub f2: [f32; 4],
+    /// Hue shift in radians, then spare.
+    pub f3: [f32; 4],
 }
 
 struct Target {

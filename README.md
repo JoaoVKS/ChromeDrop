@@ -33,9 +33,9 @@ A big bubble of liquid chrome that reacts to the motion your camera sees. Built 
   note, diamond, plus, ring), text in a font of your choice, or your own image (PNG/SVG by its
   transparent outline; photos without transparency are split by brightness). The shape is
   "inflated" like a chrome balloon and can be blended with the circle, scaled, rotated and spun.
-- Filters: bloom, chromatic aberration, grain, vignette, saturation, scanlines, pixelate and
-  posterize, with ready-made looks (Cinema, Dream, Arcade, Old film). With all of them at zero the
-  bubble is drawn directly, at no extra cost.
+- Filters: bloom, chromatic aberration, grain, vignette, saturation, hue (shifts every color),
+  scanlines, pixelate and posterize, with ready-made looks (Cinema, Dream, Arcade, Old film). With
+  all of them at zero the bubble is drawn directly, at no extra cost.
 - Background photo or video of your own: stored only in the browser (IndexedDB), no hosting.
   Without a camera, the chrome reflects that background.
 

@@ -1,6 +1,6 @@
 // Post effects over the rendered bubble: a dual-Kawase bloom chain (bright pass, downsamples,
 // additive upsamples) and a composite that adds chromatic aberration, grain, vignette,
-// scanlines, pixelation, posterization and saturation. Everything here is in gamma (sRGB-encoded)
+// scanlines, pixelation, posterization, saturation and a hue shift. Everything here is in gamma (sRGB-encoded)
 // space, stored in plain RGBA8 so it runs on any GPU, WebGL2 included.
 
 struct P {
@@ -9,6 +9,7 @@ struct P {
     misc: vec4<f32>,   // time, srgb encode on output, unit (device px per stage unit), bloom threshold
     f1: vec4<f32>,     // grain, chromatic aberration, bloom intensity, vignette
     f2: vec4<f32>,     // scanlines, pixelate, posterize, saturation
+    f3: vec4<f32>,     // hue shift (radians), spare
 };
 
 @group(0) @binding(0) var<uniform> u: P;
@@ -128,6 +129,14 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 
     // Bloom (zero-sized when off, but the sample is cheap).
     c += textureSampleLevel(bloom, samp, uv, 0.0).rgb * bloom_k;
+
+    // Hue shift: turn every colour around the grey axis, so greys and brightness stay put.
+    let hs = u.f3.x;
+    if (abs(hs) > 0.001) {
+        let k = vec3<f32>(0.57735027);
+        let cs = cos(hs);
+        c = c * cs + cross(k, c) * sin(hs) + k * dot(k, c) * (1.0 - cs);
+    }
 
     // Saturation.
     c = mix(vec3<f32>(luma(c)), c, sat);

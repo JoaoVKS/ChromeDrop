@@ -17,12 +17,12 @@ const ORDER = ['size', 'viscosity', 'jelly', 'deform', 'bounce', 'wrap', 'pointe
     'split_on', 'child_size', 'child_var', 'max_drops', 'fuse', 'conserve', 'child_life', 'child_follow',
     'eject_on', 'eject_threshold', 'eject_count', 'eject_beat', 'eject_motion', 'eject_impact', 'child_attract',
     'grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation',
-    'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
+    'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin', 'hue_shift'];
 const SHAPE_KEYS = ['shape_kind', 'shape_name', 'shape_text', 'shape_font', 'shape_bold', 'shape_on',
     'shape_morph', 'shape_scale', 'shape_angle', 'shape_spin'];
 // With "Filters on" off, these go out as their neutral value.
-const FILTER_NEUTRAL = { grain: 0, aberration: 0, bloom: 0, vignette: 0, scanlines: 0, pixelate: 0, posterize: 0, saturation: 1 };
-const FILTER_KEYS = ['grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation'];
+const FILTER_NEUTRAL = { grain: 0, aberration: 0, bloom: 0, vignette: 0, scanlines: 0, pixelate: 0, posterize: 0, saturation: 1, hue_shift: 0 };
+const FILTER_KEYS = ['grain', 'aberration', 'bloom', 'bloom_threshold', 'vignette', 'scanlines', 'pixelate', 'posterize', 'saturation', 'hue_shift'];
 const DEFAULTS = {
     size: 1, viscosity: 1, jelly: 1, deform: 1, bounce: 0.3, wrap: false,
     pointer_on: true, pointer_g: 1, repel: false, tilt_on: true, tilt_g: 1,
@@ -37,7 +37,7 @@ const DEFAULTS = {
     eject_on: false, eject_threshold: 0.5, eject_count: 2, eject_beat: true, eject_motion: true, eject_impact: true,
     child_attract_on: false, child_attract: 1,
     filters_on: true, grain: 0, aberration: 0, bloom: 0, bloom_threshold: 0.6, vignette: 0,
-    scanlines: 0, pixelate: 0, posterize: 0, saturation: 1,
+    scanlines: 0, pixelate: 0, posterize: 0, saturation: 1, hue_shift: 0,
     shape_kind: 'circle', shape_name: 'Heart', shape_text: 'HELLO', shape_font: 'Heavy', shape_bold: true,
     shape_on: false, shape_morph: 1, shape_scale: 1, shape_angle: 0, shape_spin: 0,
     scene_bar: true,

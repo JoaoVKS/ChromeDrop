@@ -429,6 +429,7 @@ impl Compositor<State> for Gfx {
             misc: [f.rt.t as f32, 0.0, unit, cfg.bloom_threshold],
             f1: [cfg.grain, cfg.aberration, cfg.bloom, cfg.vignette],
             f2: [cfg.scanlines, cfg.pixelate, cfg.posterize, cfg.saturation],
+            f3: [cfg.hue_shift.to_radians(), 0.0, 0.0, 0.0],
         };
 
         let clear = f.rt.clear_color();
