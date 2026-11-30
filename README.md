@@ -113,7 +113,8 @@ local paths (Rust keeps source paths for panic messages), and stops if one slips
 The `Inter-*.ttf` fonts in `dist/` come from `crates/rune/assets/web/` in the Rune repository.
 They only need copying again if you update Rune.
 
-To see it on the desktop (native window, no camera, only the automatic animation):
+To preview it on the desktop: a native window with just the bubble. The mouse pulls it and a
+click splits it; the camera, sound and settings panel live in the web page, so they aren't here.
 
 ```
 cargo run --bin bolha

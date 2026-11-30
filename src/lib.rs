@@ -25,6 +25,10 @@ fn ink() -> Color {
 }
 
 fn status(s: &State) -> (&'static str, &'static str) {
+    // The desktop window has no page around it: no camera, panel or sound, just the bubble.
+    if cfg!(not(target_arch = "wasm32")) {
+        return ("desktop preview", "move the mouse to pull it, click to split it");
+    }
     match s.source {
         1 => ("camera on", ""),
         2 => ("no camera", "move the mouse or touch the screen"),
@@ -52,7 +56,7 @@ fn hud(s: &State) -> El {
             .child(el().key("meter").size(meter_w, 4.0).radius(2.0).fill(oklcha(1.0, 0.0, 0.0, 0.12))
                 .child(el().key("level").size(meter_w * s.energy.clamp(0.0, 1.0), 4.0).radius(2.0).fill(ink())
                     .motion(rune::Spring::new(0.25, 0.0)))));
-    if s.source != 1 {
+    if s.source != 1 && cfg!(target_arch = "wasm32") {
         bottom = bottom.child(
             el().key("cam").role("button").label("Enable camera").focusable(true)
                 .px(14.0).py(8.0).radius(999.0)
@@ -73,7 +77,35 @@ fn hud(s: &State) -> El {
 fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let stage = el().key("stage").w_full().h_full().fill(Color::BLACK)
         .child(effect(gfx::BUBBLE).key("bubble").w_full().h_full().absolute(0.0, 0.0));
+    #[cfg(not(target_arch = "wasm32"))]
+    let stage = desktop_input(stage);
     if s.hidden { stage } else { stage.child(hud(s).absolute(0.0, 0.0)) }
+}
+
+/// On the web the page feeds the pointer and clicks (web/camera.js); the desktop window takes
+/// them from Rune instead, in the same 0..1-of-the-window units.
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_input(stage: El) -> El {
+    let frac = |p: rune::PointerEvent| (p.w > 0.0 && p.h > 0.0).then(|| [p.x / p.w, p.y / p.h]);
+    stage
+        .on_pointer_move_any(move |p, tx| {
+            if let Some(q) = frac(p) {
+                input::set_pointer(Some(q));
+            }
+            tx.live_only();
+        })
+        .on_hover_change_any(|inside, tx| {
+            if !inside {
+                input::set_pointer(None);
+            }
+            tx.live_only();
+        })
+        .on_press_tx(move |_: &mut State, tx: &mut Tx| {
+            if let Some(q) = tx.press_point().and_then(frac) {
+                input::tap(q[0], q[1]);
+            }
+            tx.live_only();
+        })
 }
 
 fn poll(s: &mut State, _t: f64, _tx: &mut Tx) -> bool {
