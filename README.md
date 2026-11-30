@@ -16,6 +16,9 @@ A big bubble of liquid chrome that reacts to the motion your camera sees. Built 
 - The settings panel is split into tabs (General, Shape, Drops, Forces, Sound, Visual). It adjusts
   size, viscosity, jelly, deformation, bounce, each force (each one can be switched off), camera,
   reflection, metal color and rainbow, and has presets. Everything is saved in `localStorage`.
+- A bar at the bottom holds whole-look presets (body, drops, sound reactions, shape and filters
+  at once). "+" saves the current look as your own preset (stored in `localStorage`); hover one of
+  yours to delete it. The bar can be turned off in General → Interface.
 - Reacts to sound from the microphone, the computer (desktop Chrome/Edge: share a tab or the
   screen and tick "Share audio") or the background video: it swells with the bass, shakes on the
   beats, its rim dances with the mids and it shines with the highs. Each reaction has its own

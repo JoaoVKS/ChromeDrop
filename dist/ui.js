@@ -40,6 +40,7 @@ const DEFAULTS = {
     scanlines: 0, pixelate: 0, posterize: 0, saturation: 1,
     shape_kind: 'circle', shape_name: 'Heart', shape_text: 'HELLO', shape_font: 'Heavy', shape_bold: true,
     shape_on: false, shape_morph: 1, shape_scale: 1, shape_angle: 0, shape_spin: 0,
+    scene_bar: true,
 };
 // Looks only touch the filters, so they combine with the behaviour presets above.
 const LOOKS = {
@@ -50,7 +51,7 @@ const LOOKS = {
     'Old film': { grain: 0.7, vignette: 0.8, saturation: 0.15, bloom: 0.4, bloom_threshold: 0.6 },
 };
 // Presets and "restore" change the look and feel, never where the camera or sound come from.
-const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens', 'audio_beat_mode'];
+const KEEP = ['camera', 'audio_source', 'audio_gain', 'audio_sens', 'audio_beat_mode', 'scene_bar'];
 const kept = () => Object.fromEntries(KEEP.map((k) => [k, cfg[k]]));
 const PRESETS = {
     'Mercury': {},
@@ -65,6 +66,19 @@ const PRESETS = {
     'Heartbeat': { eject_on: true, eject_beat: true, eject_motion: false, eject_impact: false, eject_threshold: 0.3,
         eject_count: 3, child_attract_on: true, child_attract: 1.2, child_var: 0.6, max_drops: 16 },
     'Marbles': { fuse: false, bounce: 0.85, child_size: 0.55, viscosity: 0.6, max_drops: 12 },
+};
+
+// Whole-look presets for the bottom bar: everything at once (body, drops, sound reactions, shape and
+// filters), except where the camera and the sound come from.
+const SCENE_KEEP = ['camera', 'audio_source', 'scene_bar'];
+const SCENES = {
+    'Mercury': {},
+    'Gold dream': { tint: 0.85, hue: 0.9, iridescence: 0.6, bloom: 1.4, bloom_threshold: 0.4, aberration: 0.3,
+        saturation: 1.25, vignette: 0.3 },
+    'Heartbeat': { ...PRESETS['Heartbeat'], shape_kind: 'builtin', shape_name: 'Heart', shape_morph: 0.85,
+        tint: 0.6, hue: 0.97, iridescence: 1.6, bloom: 0.7, bloom_threshold: 0.5 },
+    'Arcade jelly': { ...PRESETS['Jelly'], ...LOOKS['Arcade'] },
+    'Old film marbles': { ...PRESETS['Marbles'], ...LOOKS['Old film'], split_on: true },
 };
 
 if (bolha_config_len() !== ORDER.length) console.warn('Bolha: the settings list does not match the app.');
@@ -158,6 +172,7 @@ function applyAll() {
     for (const [k, c] of Object.entries(controls)) c.set(cfg[k]);
     refreshSubs();
     send();
+    refreshScenes();
 }
 
 function changed() {
@@ -165,6 +180,7 @@ function changed() {
     send();
     save();
     if (cfg.reflect) pushReflection();
+    refreshScenes();
 }
 
 for (const [name, values] of Object.entries(PRESETS)) {
@@ -208,6 +224,96 @@ addEventListener('bolha-camera', (e) => {
     }
     if (e.detail !== 'camera') pushReflection();
 });
+
+// ---- Preset bar -----------------------------------------------------------------------------
+
+// Your own presets live next to the settings in localStorage.
+let myScenes = [];
+try { myScenes = JSON.parse(localStorage.getItem('bolha.scenes') || '[]').filter((x) => x && x.name && x.cfg); } catch {}
+const saveMyScenes = () => { try { localStorage.setItem('bolha.scenes', JSON.stringify(myScenes)); } catch {} };
+
+const sceneBar = $('#scene-bar'), sceneList = $('#scene-list'), sceneAdd = $('#scene-add'), sceneName = $('#scene-name');
+const SCENE_FIELDS = Object.keys(DEFAULTS).filter((k) => !SCENE_KEEP.includes(k));
+const snapshot = () => Object.fromEntries(SCENE_FIELDS.map((k) => [k, cfg[k]]));
+const sceneConfig = (values) => ({ ...DEFAULTS, ...values, ...Object.fromEntries(SCENE_KEEP.map((k) => [k, cfg[k]])) });
+function sameAsNow(values) {
+    const want = sceneConfig(values);
+    return SCENE_FIELDS.every((k) => {
+        if (k === 'shape_on') return true; // follows shape_kind
+        const a = want[k], b = cfg[k];
+        return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-4 : a === b;
+    });
+}
+function applyScene(values) {
+    cfg = sceneConfig(values);
+    applyAll();
+    save();
+    buildShape();
+}
+
+const sceneButtons = [];
+function renderScenes() {
+    sceneList.replaceChildren();
+    sceneButtons.length = 0;
+    const add = (name, values, mine) => {
+        const b = document.createElement('button');
+        b.className = 'scene' + (mine ? ' mine' : '');
+        b.textContent = name;
+        b.addEventListener('click', () => applyScene(values));
+        if (mine) {
+            b.title = 'Your preset';
+            const x = document.createElement('span');
+            x.className = 'x';
+            x.textContent = '×';
+            x.title = 'Delete this preset';
+            x.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!confirm(`Delete the preset "${name}"?`)) return;
+                myScenes = myScenes.filter((s) => s.name !== name);
+                saveMyScenes();
+                renderScenes();
+            });
+            b.append(x);
+        }
+        sceneList.append(b);
+        sceneButtons.push([b, values]);
+    };
+    for (const [name, values] of Object.entries(SCENES)) add(name, values, false);
+    for (const s of myScenes) add(s.name, s.cfg, true);
+    refreshScenes();
+}
+function refreshScenes() {
+    if (!sceneBar) return;
+    sceneBar.hidden = !cfg.scene_bar;
+    for (const [b, values] of sceneButtons) b.setAttribute('aria-pressed', String(sameAsNow(values)));
+}
+
+// "+" asks for a name right in the bar; Enter saves (same name replaces), Esc or clicking away cancels.
+function closeName() { sceneName.hidden = true; sceneName.value = ''; sceneAdd.hidden = false; }
+sceneAdd.addEventListener('click', () => {
+    sceneAdd.hidden = true;
+    sceneName.hidden = false;
+    sceneName.placeholder = `My preset ${myScenes.length + 1}`;
+    sceneName.focus();
+});
+sceneName.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // H and F are letters here, not shortcuts
+    if (e.key === 'Escape') return closeName();
+    if (e.key !== 'Enter') return;
+    const name = sceneName.value.trim() || sceneName.placeholder;
+    myScenes = myScenes.filter((s) => s.name !== name);
+    myScenes.push({ name, cfg: snapshot() });
+    saveMyScenes();
+    closeName();
+    renderScenes();
+    sceneList.scrollLeft = sceneList.scrollWidth;
+});
+sceneName.addEventListener('blur', closeName);
+// A mouse wheel scrolls the bar sideways.
+sceneList.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { sceneList.scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
+renderScenes();
 
 // Say so when there's no accelerometer (hidden as soon as one reports).
 const sensorNote = $('#sensor-note');
