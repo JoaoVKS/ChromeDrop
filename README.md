@@ -128,3 +128,13 @@ cargo run --bin bolha
 ```
 
 Or render an image without opening a window: `cargo run --bin bolha -- --snap bolha.png --at 4`.
+
+## Credits and licenses
+
+- **[Rune](https://github.com/anomalyco/rune)** by Anomaly: the Rust UI framework and renderer this
+  app is built on (MIT License).
+- **[Inter](https://github.com/rsms/inter)** by The Inter Project Authors: the interface font
+  (SIL Open Font License 1.1).
+
+Full license texts and the other bundled crates are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
