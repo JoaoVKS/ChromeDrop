@@ -100,26 +100,18 @@ rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.129 --locked
 ```
 
-`rust-toolchain.toml` pins Rust 1.99.1, the same as Rune. Then:
+`rust-toolchain.toml` pins Rust 1.99.1, the same as Rune. Then, in PowerShell:
 
 ```
-cargo build --release --lib --target wasm32-unknown-unknown
-wasm-bindgen --target web --out-dir dist --out-name app --remove-name-section target/wasm32-unknown-unknown/release/bolha.wasm
-copy web\index.html dist\
-copy web\camera.js dist\
-copy web\ui.js dist\
-copy web\audio.js dist\
-copy web\beat-worklet.js dist\
-copy web\shape.js dist\
-copy web\*.png dist\
+./build.ps1
 ```
+
+It compiles the wasm, runs wasm-bindgen and copies the page, scripts, icons and notices into
+`dist/`. It also remaps your home folder to `~` in the build, so the published wasm doesn't carry
+local paths (Rust keeps source paths for panic messages), and stops if one slips through.
 
 The `Inter-*.ttf` fonts in `dist/` come from `crates/rune/assets/web/` in the Rune repository.
 They only need copying again if you update Rune.
-
-The official script (`scripts/web-build.sh` in the Rune repository, runs in Git Bash) does all of
-this at once, including copying the fonts. Use it with `--no-html` so it does not overwrite
-`index.html`.
 
 To see it on the desktop (native window, no camera, only the automatic animation):
 
