@@ -52,6 +52,12 @@ Use an up-to-date Chrome or Edge (WebGPU, or WebGL2 where it is missing).
 
 Another port, without opening the browser: `python serve.py 8001 --no-browser`.
 
+### GitHub Pages
+
+`.github/workflows/pages.yml` publishes `dist/` on every push to `main`. Once, on GitHub:
+Settings → Pages → Source: **GitHub Actions**. The site comes up at
+`https://<user>.github.io/<repo>/`, over HTTPS, so camera, microphone and tilt work there.
+
 > Opening `index.html` straight from the file does not work: the browser only loads the wasm and
 > allows the camera when the page comes from a server (localhost counts).
 
