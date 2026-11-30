@@ -122,6 +122,10 @@ cargo run --bin bolha
 
 Or render an image without opening a window: `cargo run --bin bolha -- --snap bolha.png --at 4`.
 
+## License
+
+MIT: see [LICENSE](LICENSE). You're free to use, change and share it.
+
 ## Credits and licenses
 
 - **[Rune](https://github.com/anomalyco/rune)** by Anomaly: the Rust UI framework and renderer this
