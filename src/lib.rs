@@ -26,7 +26,7 @@ fn ink() -> Color {
 
 fn status(s: &State) -> (&'static str, &'static str) {
     match s.source {
-        1 => ("camera on", "move your hands in front of the camera"),
+        1 => ("camera on", ""),
         2 => ("no camera", "move the mouse or touch the screen"),
         _ => ("waiting for camera", "allow camera access in the browser"),
     }
@@ -38,9 +38,14 @@ fn hud(s: &State) -> El {
     let dot = if s.source == 1 { oklch(0.78, 0.17, 150.0) } else { oklcha(1.0, 0.0, 0.0, 0.35) };
     let mut bottom = row().key("bottom").w_full().center_y().gap(14.0)
         .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
-        .child(col().gap(3.0)
-            .child(text(head).font(TextStyle::new(13.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.9)))
-            .child(text(hint).font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.5))))
+        .child({
+            let label = col().gap(3.0)
+                .child(text(head).font(TextStyle::new(13.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.9)));
+            // With the camera on there's nothing to explain, so only the status shows.
+            if hint.is_empty() { label } else {
+                label.child(text(hint).font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.5)))
+            }
+        })
         .child(el().grow(1.0))
         .child(col().gap(6.0)
             .child(text("motion").font(TextStyle::new(11.0, 500.0)).color(oklcha(1.0, 0.0, 0.0, 0.45)))
