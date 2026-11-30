@@ -111,6 +111,7 @@ copy web\ui.js dist\
 copy web\audio.js dist\
 copy web\beat-worklet.js dist\
 copy web\shape.js dist\
+copy web\*.png dist\
 ```
 
 The `Inter-*.ttf` fonts in `dist/` come from `crates/rune/assets/web/` in the Rune repository.
