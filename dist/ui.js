@@ -73,6 +73,12 @@ const PRESETS = {
 const SCENE_KEEP = ['camera', 'audio_source', 'scene_bar'];
 const SCENES = {
     'Mercury': {},
+    // Made for music: no pointer, tilt or camera pull; it swells, flares and spits drops that fly
+    // back to it, in cyan chrome with strong color fringes.
+    'Club': { pointer_on: false, tilt_on: false, motion_on: false,
+        hue: 0.545, tint: 0.4, iridescence: 0.72, bg_bright: 0.81, audio_shine: 3,
+        split_on: false, child_life: 1, eject_on: true, eject_count: 4, child_attract_on: true,
+        grain: 0.11, aberration: 1, bloom: 0.19, bloom_threshold: 0, saturation: 1.64 },
     'Gold dream': { tint: 0.85, hue: 0.9, iridescence: 0.6, bloom: 1.4, bloom_threshold: 0.4, aberration: 0.3,
         saturation: 1.25, vignette: 0.3 },
     'Heartbeat': { ...PRESETS['Heartbeat'], shape_kind: 'builtin', shape_name: 'Heart', shape_morph: 0.85,
