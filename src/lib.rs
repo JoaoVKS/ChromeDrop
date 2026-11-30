@@ -59,7 +59,7 @@ fn hud(s: &State) -> El {
     }
     col().key("hud").w_full().h_full().padding(28.0)
         .child(col().gap(4.0)
-            .child(text("BOLHA").font(TextStyle::new(15.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.92)))
+            .child(text("c h r o m e").font(TextStyle::new(15.0, 600.0)).color(oklcha(1.0, 0.0, 0.0, 0.92)))
             .child(text("liquid chrome · rune + webgpu").font(TextStyle::new(12.0, 400.0)).color(oklcha(1.0, 0.0, 0.0, 0.45))))
         .child(el().grow(1.0))
         .child(bottom)
@@ -84,7 +84,7 @@ fn poll(s: &mut State, _t: f64, _tx: &mut Tx) -> bool {
 }
 
 pub fn spec() -> AppSpec<State> {
-    AppSpec { poll: Some(poll), ..AppSpec::new("Bolha", (960.0, 640.0), State::default, view) }
+    AppSpec { poll: Some(poll), ..AppSpec::new("c h r o m e", (960.0, 640.0), State::default, view) }
 }
 
 pub fn app() -> rune::App<State> {

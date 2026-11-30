@@ -218,7 +218,7 @@ impl Sim {
         [a.cos(), a.sin()]
     }
 
-    /// Room for another drop under the "máximo de bolhas" setting?
+    /// Room for another drop under the "Max bubbles" setting?
     fn room(&self, cfg: &Config) -> bool {
         let alive = self.drops.iter().filter(|d| !matches!(d.state, DropState::Absorb(_))).count();
         alive + 1 < cfg.max_drops && self.drops.len() < MAX_DROPS

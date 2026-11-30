@@ -1,4 +1,4 @@
-# Bolha
+# c h r o m e
 
 A big bubble of liquid chrome that reacts to the motion your camera sees. Built with
 [Rune](https://github.com/anomalyco/rune) (Rust → WebAssembly, rendered with WebGPU).

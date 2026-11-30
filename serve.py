@@ -25,7 +25,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 with Server(("127.0.0.1", PORT), Handler) as httpd:
     url = f"http://localhost:{PORT}/"
-    print(f"Bolha at {url}  (Ctrl+C to stop)", flush=True)
+    print(f"c h r o m e at {url}  (Ctrl+C to stop)", flush=True)
     if not NO_BROWSER:
         webbrowser.open(url)
     httpd.serve_forever()
