@@ -7,9 +7,9 @@
 // 3. Onsets: local peaks of that rise above an adaptive bar (the usual level of the rise, and a
 //    share of how hard recent hits were, so ghost notes and bass wobbles stay under it).
 // 4. Tempo: autocorrelation of the rise over the last 6 s finds the beat period (75–180 BPM, with
-//    a gentle pull toward ~120). Once it is clear, beats are emitted on that grid ("No tempo"):
+//    a gentle pull toward ~120). Once it is clear, beats are emitted on that grid ("On tempo"):
 //    onsets only nudge its phase, off-grid sounds are ignored, and a missing kick is filled in.
-//    "Em cada pancada" mode skips the grid and fires on every onset.
+//    "Every hit" mode skips the grid and fires on every onset.
 
 const HOP = 256;
 

@@ -44,18 +44,24 @@ function context() {
 
 const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
+let startSeq = 0;
 export async function start(which, getMedia) {
     stop(false);
+    const seq = ++startSeq;
     const c = context();
     if (which === 'mic') {
         if (!canMic) throw new Error('This browser does not give access to the microphone.');
-        stream = await navigator.mediaDevices.getUserMedia({ audio: RAW, video: false });
+        const s = await navigator.mediaDevices.getUserMedia({ audio: RAW, video: false });
+        if (seq !== startSeq) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
         input = c.createMediaStreamSource(stream);
     } else if (which === 'system') {
         if (!canSystem) throw new Error('Capturing the computer\'s sound only works in desktop Chrome or Edge.');
-        stream = await navigator.mediaDevices.getDisplayMedia({
+        const s = await navigator.mediaDevices.getDisplayMedia({
             video: true, audio: RAW, systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include',
         });
+        if (seq !== startSeq) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
         if (!stream.getAudioTracks().length) {
             stream.getTracks().forEach((t) => t.stop());
             stream = null;
@@ -87,18 +93,20 @@ export async function start(which, getMedia) {
     analyser.minDecibels = -85;
     analyser.maxDecibels = -20;
     input.connect(analyser);
-    await startBeats(c, input);
+    await startBeats(c, input, seq);
+    if (seq !== startSeq) return; // another source was picked meanwhile (and already cleaned this one up)
     kind = which;
     reset();
     emit('state', kind);
-    requestAnimationFrame(tick);
+    if (!ticking) { ticking = true; requestAnimationFrame(tick); }
 }
 
-async function startBeats(c, src) {
+async function startBeats(c, src, seq) {
     if (!c.audioWorklet) return;
     try {
         workletReady ||= c.audioWorklet.addModule('./beat-worklet.js');
         await workletReady;
+        if (seq !== startSeq) return;
         beatNode = new AudioWorkletNode(c, 'beat', { numberOfOutputs: 1 });
         // Keep it pulled by the graph without making a sound.
         const silent = c.createGain();
@@ -174,8 +182,10 @@ let manual = false;
 export function _attach(c, a) { ctx = c; analyser = a; manual = true; reset(); }
 export function _frame(now) { analyze(now); }
 
+// One analysis loop at a time, however often the source changes.
+let ticking = false;
 function tick(now) {
-    if (!analyser || manual) return;
+    if (!analyser || manual) { ticking = false; return; }
     analyze(now);
     requestAnimationFrame(tick);
 }

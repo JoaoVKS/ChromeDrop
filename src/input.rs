@@ -39,7 +39,7 @@ pub struct Input {
     pub beat: f32,
     /// Quick taps / clicks since the sim last looked, 0..1 of the viewport (y down).
     pub taps: Vec<[f32; 2]>,
-    /// Bumped by the "juntar todas" button: every drop heads back to the main bubble.
+    /// Bumped by the "Gather all" button: every drop heads back to the main bubble.
     pub gather_gen: u64,
     /// The main bubble's shape: a signed distance field (negative inside), in fractions of the
     /// field's longer side, `shape_size` texels; empty for a plain circle. `shape_depth` is the
@@ -295,7 +295,7 @@ pub fn set_config(values: &[f32]) {
 
 pub fn set_motion(grid: &[f32], cols: usize, rows: usize) {
     INPUT.with_borrow_mut(|i| {
-        if cols * rows != grid.len() {
+        if cols.checked_mul(rows) != Some(grid.len()) || grid.iter().any(|v| !v.is_finite()) {
             return;
         }
         i.cols = cols;
@@ -347,6 +347,10 @@ pub fn set_source(source: u8) {
 }
 
 pub fn set_pointer(pointer: Option<[f32; 2]>) {
+    // A NaN here would spread through the physics and the bubble would never come back.
+    if pointer.is_some_and(|p| !(p[0].is_finite() && p[1].is_finite())) {
+        return;
+    }
     INPUT.with_borrow_mut(|i| i.pointer = pointer);
 }
 
@@ -408,5 +412,8 @@ pub fn gather() {
 }
 
 pub fn set_tilt(tilt: [f32; 2]) {
+    if !(tilt[0].is_finite() && tilt[1].is_finite()) {
+        return;
+    }
     INPUT.with_borrow_mut(|i| i.tilt = Some(tilt));
 }

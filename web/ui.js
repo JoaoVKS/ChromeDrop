@@ -89,8 +89,20 @@ const SCENES = {
 
 if (bolha_config_len() !== ORDER.length) console.warn('Bolha: the settings list does not match the app.');
 
+// Saved settings are only trusted key by key: a known name with the right type (and a real
+// number). One bad value would otherwise turn into NaN and the app would refuse every update.
+function clean(saved) {
+    const out = {};
+    if (!saved || typeof saved !== 'object') return out;
+    for (const [k, v] of Object.entries(saved)) {
+        if (!(k in DEFAULTS) || typeof v !== typeof DEFAULTS[k]) continue;
+        if (typeof v === 'number' && !Number.isFinite(v)) continue;
+        out[k] = v;
+    }
+    return out;
+}
 let cfg = { ...DEFAULTS };
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('bolha.config') || '{}')); } catch {}
+try { Object.assign(cfg, clean(JSON.parse(localStorage.getItem('bolha.config') || '{}'))); } catch {}
 // Settings saved before the English names: map the old shape and font names over.
 const OLD_NAMES = {
     'Coração': 'Heart', 'Estrela': 'Star', 'Gota': 'Drop', 'Lua': 'Moon', 'Raio': 'Bolt', 'Flor': 'Flower',
@@ -235,7 +247,11 @@ addEventListener('bolha-camera', (e) => {
 
 // Your own presets live next to the settings in localStorage.
 let myScenes = [];
-try { myScenes = JSON.parse(localStorage.getItem('bolha.scenes') || '[]').filter((x) => x && x.name && x.cfg); } catch {}
+try {
+    myScenes = JSON.parse(localStorage.getItem('bolha.scenes') || '[]')
+        .filter((x) => x && typeof x.name === 'string' && x.name && x.cfg)
+        .map((x) => ({ name: x.name.slice(0, 24), cfg: clean(x.cfg) }));
+} catch {}
 const saveMyScenes = () => { try { localStorage.setItem('bolha.scenes', JSON.stringify(myScenes)); } catch {} };
 
 const sceneBar = $('#scene-bar'), sceneList = $('#scene-list'), sceneAdd = $('#scene-add'), sceneName = $('#scene-name');

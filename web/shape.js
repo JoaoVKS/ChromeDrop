@@ -250,7 +250,7 @@ export function fromBuiltin(name) {
 }
 
 export async function fromText(text, fontName, bold) {
-    const family = FONTS[fontName] || FONTS['Sem serifa'];
+    const family = FONTS[fontName] || FONTS['Sans serif'];
     const font = `${bold ? '700' : '400'} 200px ${family}`;
     if (document.fonts && document.fonts.load) { try { await document.fonts.load(font, text); } catch {} }
     const probe = new OffscreenCanvas(8, 8).getContext('2d');

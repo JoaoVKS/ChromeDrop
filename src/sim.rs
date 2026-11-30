@@ -54,7 +54,7 @@ const SPLIT_SPEED: f32 = 1.3;
 #[derive(Clone, Copy, PartialEq)]
 enum DropState {
     Free,
-    /// Heading back to the main bubble (lifetime over, or "juntar todas").
+    /// Heading back to the main bubble (lifetime over, or "Gather all").
     Return,
     /// Flowing into the drop with this id (0 is the main bubble), shrinking away.
     Absorb(u32),
@@ -637,7 +637,7 @@ impl Sim {
         let home = if raw_tilt.is_none() && !cfg.wrap { HOME_K * (1.0 - self.pull) } else { 0.0 };
         let pointer_g = POINTER_G * cfg.pointer_g * if cfg.repel { -1.0 } else { 1.0 };
 
-        // Taps split the nearest bubble; "juntar todas" calls every drop home.
+        // Taps split the nearest bubble; "Gather all" calls every drop home.
         let (taps, gather_gen) = INPUT.with_borrow_mut(|i| (std::mem::take(&mut i.taps), i.gather_gen));
         if cfg.split_on {
             for t in taps {

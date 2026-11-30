@@ -72,18 +72,32 @@ function cameraTick() {
     prev = gray;
 }
 
+// One loop, always on the screen's frames. Where the browser says when a new video frame
+// arrives, only new frames are analysed (the same frame twice would read as "no motion").
+let freshFrame = false;
+let frameWatch = false;
+function watchFrames(v) {
+    if (!('requestVideoFrameCallback' in v)) return false;
+    const onFrame = () => {
+        if (video !== v) return; // camera stopped or replaced: let this watcher end
+        freshFrame = true;
+        v.requestVideoFrameCallback(onFrame);
+    };
+    v.requestVideoFrameCallback(onFrame);
+    return true;
+}
+
 function loop() {
     if (mode === 'camera') {
-        cameraTick();
+        if (!frameWatch || freshFrame) {
+            freshFrame = false;
+            cameraTick();
+        }
     } else if (mode === 'mouse') {
         for (let i = 0; i < grid.length; i++) grid[i] *= 0.82;
         bolha_motion(grid, COLS, ROWS);
     }
-    if (video && 'requestVideoFrameCallback' in video && mode === 'camera') {
-        video.requestVideoFrameCallback(loop);
-    } else {
-        requestAnimationFrame(loop);
-    }
+    requestAnimationFrame(loop);
 }
 
 // Mouse / touch fallback: speed splats into the grid where the pointer is.
@@ -179,7 +193,12 @@ function setMode(m) {
     dispatchEvent(new CustomEvent('bolha-camera', { detail: m }));
 }
 
+// A second click while the permission prompt is still open must not open a second stream.
+let starting = null;
+let camGen = 0;                      // bumped by stopCamera, so a start still in flight gives up
 function stopCamera() {
+    camGen++;
+    starting = null;
     if (video && video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
     video = null;
     prev = null;
@@ -188,24 +207,44 @@ function stopCamera() {
     setMode('mouse');
 }
 
-async function startCamera() {
-    if (mode === 'camera') return;
+function startCamera() {
+    if (mode === 'camera') return Promise.resolve();
+    if (!starting) {
+        const p = openCamera().finally(() => { if (starting === p) starting = null; });
+        starting = p;
+    }
+    return starting;
+}
+async function openCamera() {
+    const gen = camGen;
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false,
         });
-        video = document.createElement('video');
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = stream;
-        await video.play();
+        const v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.srcObject = stream;
+        try {
+            await v.play();
+        } catch (err) {
+            stream.getTracks().forEach((t) => t.stop());
+            throw err;
+        }
+        if (gen !== camGen) {
+            // Turned off while the browser was still asking.
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+        }
+        video = v;
         prev = null;
+        freshFrame = false;
+        frameWatch = watchFrames(v);
         setMode('camera');
-        if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(loop);
     } catch (err) {
         console.warn('Bolha: no camera, using the mouse.', err);
-        setMode('mouse');
+        if (gen === camGen) setMode('mouse');
     }
 }
 
